@@ -23,19 +23,26 @@
 
 ---
 
-## 🔄 In Progress
+## ✅ Stage 1 — Playable Keyboard Prototype (Complete)
 
-_(nothing — moving to Stage 1)_
+- `src/game/stateMachine.ts` — full phase machine (TITLE→CALIBRATION→PLAY→BOSS→WIN/DEFEAT), spell cooldown, ward sealing, boss blink tracking
+- `src/game/ghoulAI.ts` — 3 archetypes (WeepingStone, WhisperHound, HollowDecoy), blink-step movement, gaze cone freeze, Grave Sight creep, stun/silence, wave spawning
+- `src/game/fearSystem.ts` — bounded [0,100], raises on rapid blinks/shout/proximity, decays on steady gaze; exposes vignette/heartbeat/grain mappings for renderer
+- `src/render/graveyardScene.ts` — FogExp2, flickering PointLight lantern, 32 InstancedMesh tombstones, iron fence ring, central crypt + bell tower, 10 dead trees, ghoul sphere meshes synced to state, Grave Sight fog tint
+- `src/main.ts` — event bus wired, game loop running, `tickState` per frame
+- `src/config/constants.ts` — added `SPELL_COOLDOWN_MS`
+- `npm run typecheck` → ✅ zero errors
+- `vite build` → ✅ clean
+
+**How to verify:** `npm run dev` → browser opens → ghouls (glowing spheres) spawn in fog → Space advances them → A/D turns camera → 1–5 casts spells → ghouls banished.
 
 ---
 
-## 🔜 Next Up
+## 🔜 Next Up — Stage 2: Horror Visuals & Audio
 
-**Stage 1 — Playable Keyboard Prototype (target: Nov 28)**
-- [ ] `src/game/stateMachine.ts` — pure state machine, no Three.js
-- [ ] `src/game/ghoulAI.ts` — blink-stepped movement, 3 archetypes
-- [ ] `src/game/fearSystem.ts` — fear meter, [0,100] bounded
-- [ ] `src/render/graveyardScene.ts` — Three.js scene, FogExp2, lantern, tombstones, camera yaw
+- [ ] `src/render/postprocessing.ts` — EffectComposer, Bloom, Vignette (fear-driven), NoiseEffect, ChromaticAberration (boss)
+- [ ] `src/audio/audioEngine.ts` — ambient wind, blink stone-scrape SFX, heartbeat, spatial whispers, spell chimes
+- [ ] `src/ui/hud.ts` — eye indicator, fear meter bar, spell caption, ward counter
 
 ---
 
