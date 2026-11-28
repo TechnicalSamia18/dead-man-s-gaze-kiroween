@@ -41,6 +41,7 @@ export const BOSS_MAX_BLINKS = 1; // first blink breaks shield; second = defeat
 export const LANTERN_FUEL_MAX = 100;
 export const LANTERN_FUEL_REGEN_PER_SECOND = 4;
 export const LANTERN_IGNITE_COST = 30;
+export const SPELL_COOLDOWN_MS = 1500;
 
 // ── Audio ─────────────────────────────────────────────────────────────────
 export const SHOUT_RMS_THRESHOLD = 0.6; // normalized 0–1
