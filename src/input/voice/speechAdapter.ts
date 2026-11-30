@@ -13,6 +13,7 @@
 import { eventBus } from '../events';
 import { matchSpell } from './spellMatcher';
 import { isFatalSpeechError } from './speechErrors';
+import type { SpeechState } from './voiceStartPlan';
 
 // Minimal local typings: the Web Speech API is not reliably present in the
 // DOM lib, and webkitSpeechRecognition never is.
@@ -46,10 +47,16 @@ interface SpeechWindow {
 }
 
 let recognition: SpeechRecognitionLike | null = null;
-/** Set by stopSpeech() to suppress auto-restart in onend. */
+/** Set by stopSpeech() or a fatal error to suppress auto-restart in onend. */
 let stopping = false;
-/** Result indices that have already produced a SPELL_SPOKEN emission. */
+/** Result indices that have already produced a SPELL_SPOKEN emission (this session). */
 const emittedIndices = new Set<number>();
+let state: SpeechState = 'idle';
+
+/** Current lifecycle state; voiceController uses it to recover after a fatal error. */
+export function getSpeechState(): SpeechState {
+  return state;
+}
 
 /**
  * Starts continuous speech recognition. `getLatestRms` supplies the current
@@ -59,6 +66,7 @@ export function startSpeech(getLatestRms: () => number): void {
   const speechWindow = window as unknown as SpeechWindow;
   const Ctor = speechWindow.SpeechRecognition ?? speechWindow.webkitSpeechRecognition;
   if (!Ctor) {
+    state = 'unsupported';
     eventBus.emit({
       type: 'SENSOR_LOST',
       sensor: 'mic',
@@ -68,6 +76,8 @@ export function startSpeech(getLatestRms: () => number): void {
   }
 
   stopping = false;
+  // A new recognition session numbers its results from 0 again.
+  emittedIndices.clear();
   const instance = new Ctor();
   instance.continuous = true;
   instance.interimResults = true;
@@ -93,17 +103,26 @@ export function startSpeech(getLatestRms: () => number): void {
     // Routine codes ('no-speech' after silence, 'aborted' on restart) are not a
     // lost mic; onend fires next and auto-restarts recognition.
     if (!isFatalSpeechError(event.error)) return;
+    if (recognition !== instance) return; // stale instance from an earlier session
     eventBus.emit({ type: 'SENSOR_LOST', sensor: 'mic', reason: event.error });
     // Restarting after a real failure (e.g. 'not-allowed') would just fail again
-    // in a loop, emitting SENSOR_LOST each time.
+    // in a loop, emitting SENSOR_LOST each time. startVoice() can recover it.
     stopping = true;
+    state = 'failed';
   };
 
   instance.onend = () => {
-    if (!stopping) recognition?.start();
+    // Only restart this instance, and only if it is still the current one; a
+    // late onend from a replaced instance must not touch the new one.
+    if (stopping || recognition !== instance) return;
+    // Each restart is a new session whose result indices start at 0 again;
+    // without this, spells at already-used indices would be silently dropped.
+    emittedIndices.clear();
+    instance.start();
   };
 
   recognition = instance;
+  state = 'running';
   instance.start();
 }
 
@@ -113,4 +132,5 @@ export function stopSpeech(): void {
   emittedIndices.clear();
   recognition?.stop();
   recognition = null;
+  state = 'idle';
 }

@@ -313,11 +313,14 @@ function startSpeech(getLatestRms: () => number): void {
     // Routine codes ('no-speech', 'aborted') just let onend restart.
     if (!isFatalSpeechError(event.error)) return;
     eventBus.emit({ type: 'SENSOR_LOST', sensor: 'mic', reason: event.error });
-    stopping = true; // real failure: no auto-restart until stopVoice() + startVoice()
+    stopping = true; // real failure: no auto-restart; startVoice() can recover it
+    state = 'failed';
   };
 
   recognition.onend = () => {
-    if (!stopping) recognition?.start();
+    if (stopping || recognition !== instance) return; // ignore stale instances
+    emittedIndices.clear(); // a restarted session numbers results from 0 again
+    instance.start();
   };
 
   recognition.start();
@@ -410,10 +413,12 @@ export function stopVoice(): void;
 let started = false;
 
 export async function startVoice(): Promise<void> {
-  if (started) return;
+  // Pure decision: first call starts both; later calls restart only adapters a
+  // real failure stopped (getMicState() === 'failed' / getSpeechState() === 'failed').
+  const plan = planVoiceStart(started, getMicState(), getSpeechState());
   started = true;
-  await startMic();           // mic first — getLatestRms() is live from here
-  startSpeech(getLatestRms);  // speech second — attaches live rms callback
+  if (plan.startMic) await startMic();           // mic first — getLatestRms() is live from here
+  if (plan.startSpeech) startSpeech(getLatestRms); // speech second — attaches live rms callback
 }
 
 export function stopVoice(): void {
@@ -495,12 +500,13 @@ For any `Float32Array` of arbitrary float values (including values outside `[-1,
 | Failure | Where detected | Response |
 |---------|---------------|----------|
 | `SpeechRecognition` absent | `speechAdapter.startSpeech()` | Emit `SENSOR_LOST { sensor: 'mic', reason: 'SpeechRecognition not supported' }`; return; keyboard fallback remains active |
-| `SpeechRecognition.onerror` fires with a real failure (`not-allowed`, `service-not-allowed`, `audio-capture`, `network`, `language-not-supported`) | `recognition.onerror` via `isFatalSpeechError` | Emit `SENSOR_LOST { sensor: 'mic', reason: event.error }`; stop auto-restart until `stopVoice()` then `startVoice()` |
+| `SpeechRecognition.onerror` fires with a real failure (`not-allowed`, `service-not-allowed`, `audio-capture`, `network`, `language-not-supported`) | `recognition.onerror` via `isFatalSpeechError` | Emit `SENSOR_LOST { sensor: 'mic', reason: event.error }`; stop auto-restart until `startVoice()` is called again |
 | `SpeechRecognition.onerror` fires with a routine code (`no-speech` after silence, `aborted` on restart, or any other code) | `recognition.onerror` | Emit nothing; `onend` auto-restarts recognition |
 | `SpeechRecognition.onend` fires unexpectedly | `recognition.onend` | Auto-restart `recognition.start()` unless `stopSpeech()` was called first |
 | `getUserMedia` rejected | `startMic()` catch | Emit `SENSOR_LOST { sensor: 'mic', reason: err.message }`; return |
 | Transcript matches nothing | `speechAdapter.onresult` | Emit nothing (matcher returns `null`) |
-| `startVoice()` called twice | `voiceController` | Guard flag `started`; second call is a no-op |
+| `startVoice()` called again while healthy | `voiceController` via `planVoiceStart` | No-op |
+| `startVoice()` called again after a fatal error | `voiceController` via `planVoiceStart` | Restart only the failed adapter(s): speech if a fatal `onerror` stopped it, mic if `getUserMedia` was rejected; never retry an unsupported `SpeechRecognition` |
 | `stopVoice()` before `startVoice()` | `voiceController` | Guard flag `started`; call is a no-op |
 
 ---

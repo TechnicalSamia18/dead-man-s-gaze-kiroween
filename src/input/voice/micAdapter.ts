@@ -9,6 +9,7 @@
 
 import { eventBus } from '../events';
 import { classifyVolume } from './volumeClassifier';
+import type { MicState } from './voiceStartPlan';
 
 const POLL_INTERVAL_MS = 100; // ≤ 10 Hz
 const FFT_SIZE = 2048;
@@ -20,9 +21,16 @@ let audioContext: AudioContext | null = null;
 let analyser: AnalyserNode | null = null;
 let intervalId: ReturnType<typeof setInterval> | null = null;
 let latestRms = 0;
+let state: MicState = 'idle';
+
+/** Current lifecycle state; voiceController uses it to recover after a failure. */
+export function getMicState(): MicState {
+  return state;
+}
 
 /** Requests the microphone and starts emitting VOLUME events. Never throws. */
 export async function startMic(): Promise<void> {
+  state = 'starting';
   // Create and resume the AudioContext before the first await, while we are
   // still inside the caller's user gesture. Created after getUserMedia (which
   // may wait on a permission prompt), Chrome can leave it 'suspended', and an
@@ -41,6 +49,7 @@ export async function startMic(): Promise<void> {
     });
     void ctx.close();
     audioContext = null;
+    state = 'failed';
     return;
   }
 
@@ -65,6 +74,7 @@ export async function startMic(): Promise<void> {
     latestRms = rms;
     eventBus.emit({ type: 'VOLUME', rms, isShouting });
   }, POLL_INTERVAL_MS);
+  state = 'running';
 }
 
 /** Stops polling and fully releases the microphone. */
@@ -79,6 +89,7 @@ export function stopMic(): void {
   audioContext = null;
   stream?.getTracks().forEach((track) => track.stop());
   stream = null;
+  state = 'idle';
   latestRms = 0;
 }
 
