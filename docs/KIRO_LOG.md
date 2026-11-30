@@ -73,3 +73,18 @@ steering, MCP, property-based testing, powers.
 ## 2026-11-30 (Task 5)
 - Dev recorder behind VITE_RECORD_SESSION=1; npm run build confirmed it's excluded from
   the production bundle. 35 tests passing in total.
+
+## 2026-11-30 (voice spec)
+- Generated the voice-input spec from docs/spec-briefs/voice-input.md. Reviewed before
+  running any task and asked Kiro for seven changes, including:
+  - all tests were marked optional; made them required
+  - corrected a false claim that no audio is uploaded (Web Speech sends audio to the
+    browser vendor; only loudness is computed locally)
+  - interim speech results would have cast one spoken spell two or three times;
+    added once-per-result deduplication
+  - Soundex alone matched ordinary words ("rust" -> rest, "rival" -> reveal); now
+    also requires a Levenshtein score >= 0.5, with tests for those words
+  - NaN/Infinity audio samples sanitised so RMS always stays in [0, 1]
+- Lesson: reviewing the spec found bugs that tests alone wouldn't have, because
+  they were in the requirements themselves.
+  

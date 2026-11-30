@@ -75,6 +75,16 @@
   - `npm run typecheck` → ✅  `npm test` → ✅ (35 tests passing)
 - [~] Blink recorder + replay tests + Kiro hook (recorder and hook done; replay tests not yet)
 - [ ] Wire startVision() into main.ts (shared file, waiting on Samia)
-- [ ] voice-input spec (Web Speech API)
-- [ ] Spell recognition + volume + property tests
+- [✓] voice-input spec (requirements, design, tasks)
+- [✓] Spell matcher (`src/input/voice/spellMatcher.ts`, `tests/spellMatcher.test.ts`)
+  - `matchSpell(transcript)` — pure function, no browser APIs
+  - Pipeline: normalise → known phonetic variants → filler strip → score (exact + Levenshtein) → best match > 0.75
+  - Known variants map: begun→begone, ignight→ignite, silent→silence, reveil→reveal, wrest→rest
+  - Adjacent-pair concatenation handles 'be gone' → 'begone'
+  - 28 tests: 21 unit + 3 property-based (Properties 1–3 of Requirements 6.1–6.3)
+  - `npm run typecheck` → ✅ `npm test` → ✅ (63 tests total passing)
+- [ ] Volume classifier + property tests
+- [ ] Web Speech adapter
+- [ ] Mic volume adapter
+- [ ] Voice controller lifecycle
 - [ ] Integration with the World lane
