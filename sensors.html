@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Sensors Dev Page</title>
+    <style>
+      :root {
+        --bg: #0b0d12;
+        --panel: #141821;
+        --border: #262c3a;
+        --text: #d8dce6;
+        --muted: #8a93a6;
+        --accent: #7aa2ff;
+        --warn: #f2b45a;
+        --bad: #f0616d;
+        --good: #5fd08a;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--text);
+        font: 14px/1.4 system-ui, -apple-system, 'Segoe UI', sans-serif;
+      }
+      main {
+        max-width: 960px;
+        margin: 0 auto;
+        padding: 16px;
+        display: grid;
+        gap: 12px;
+      }
+      h1 { font-size: 18px; margin: 0; }
+      .muted { color: var(--muted); }
+      .panel {
+        background: var(--panel);
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        padding: 12px;
+      }
+      .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+      button {
+        background: var(--accent);
+        color: #0b0d12;
+        border: 0;
+        border-radius: 6px;
+        padding: 8px 14px;
+        font: inherit;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      button:disabled { background: var(--border); color: var(--muted); cursor: default; }
+      .label { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+      .value { font-family: ui-monospace, Consolas, monospace; }
+      .bar {
+        position: relative;
+        height: 18px;
+        background: #0f1218;
+        border: 1px solid var(--border);
+        border-radius: 4px;
+        overflow: hidden;
+      }
+      .bar-fill {
+        height: 100%;
+        width: 0%;
+        background: linear-gradient(90deg, var(--good), var(--warn) 60%, var(--bad));
+        transition: width 50ms linear;
+      }
+      #phase[data-phase='OPEN_EYES'] { color: var(--accent); }
+      #phase[data-phase='BLINK_NOW'] { color: var(--warn); }
+      #counts { font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
+      #log {
+        height: 50vh;
+        min-height: 240px;
+        overflow-y: auto;
+        font: 12px/1.5 ui-monospace, Consolas, monospace;
+        background: #0f1218;
+        border: 1px solid var(--border);
+        border-radius: 4px;
+        padding: 6px 8px;
+      }
+      .entry { white-space: pre-wrap; word-break: break-word; }
+      .entry .t { color: var(--muted); }
+      .entry .type { font-weight: 700; }
+      .entry.SENSOR_LOST .type { color: var(--bad); }
+      .entry.CALIBRATION_DONE .type { color: var(--good); }
+      .entry.SPELL_SPOKEN .type,
+      .entry.BLINK .type,
+      .entry.DOUBLE_BLINK .type,
+      .entry.LONG_CLOSE .type { color: var(--warn); }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div>
+        <h1>Sensors dev page</h1>
+        <div class="muted">Vision + voice only, no game. Camera and mic start on click.</div>
+      </div>
+
+      <section class="panel row">
+        <button id="start">Start sensors</button>
+        <button id="calibrate" disabled>Calibrate</button>
+        <span id="status" class="muted">Idle</span>
+      </section>
+
+      <section class="panel">
+        <div class="row">
+          <span class="label">Blink score</span>
+          <span id="score" class="value">0.000</span>
+          <span class="label">Calibration phase</span>
+          <span id="phase" class="value" data-phase="DONE">DONE</span>
+        </div>
+        <div class="bar" style="margin-top: 8px">
+          <div id="score-fill" class="bar-fill"></div>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="row" style="justify-content: space-between; margin-bottom: 8px">
+          <span class="label">Event log</span>
+          <button id="clear" type="button">Clear</button>
+        </div>
+        <div id="counts" class="muted" style="margin-bottom: 8px"></div>
+        <div id="log" aria-live="polite"></div>
+      </section>
+    </main>
+    <script type="module" src="/src/input/devPage.ts"></script>
+  </body>
+</html>

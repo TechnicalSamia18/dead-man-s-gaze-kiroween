@@ -99,3 +99,9 @@ steering, MCP, property-based testing, powers.
   against code without NaN handling (it only failed at 10,000 runs, smallest case [NaN]).
   Fixed by biasing the generator toward NaN/Infinity; the property now catches the bug
   within 100 runs.
+
+## 2026-11-30 (sensors test page)
+- Built sensors.html, a standalone test page for the Senses lane. While building
+  it, found that onCalibrationSample() was never called, so calibration always
+  fell back to default thresholds. Unit and property tests didn't catch it because
+  the wiring between modules wasn't tested. Fixed in visionAdapter.ts.

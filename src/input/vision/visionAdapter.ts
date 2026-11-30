@@ -15,6 +15,7 @@ import { blinkReducer, makeInitialState } from './blinkReducer';
 import type { BlinkState } from './blinkReducer';
 import { clamp, extractYaw, smoothYaw } from './headYaw';
 import { recordSample } from './recorder';
+import { onCalibrationSample } from '../calibration/calibration';
 
 // ── CDN path for MediaPipe WASM runtime ───────────────────────────────────────
 const WASM_CDN =
@@ -29,6 +30,8 @@ let stream: MediaStream | null = null;
 let running = false;
 let blinkState: BlinkState = makeInitialState();
 let smoothedYaw = 0;
+/** Most recent averaged eyeBlink score, for dev tools. */
+let latestBlinkScore = 0;
 
 /** Timestamp (ms) when the face was last detected. null = face is currently present. */
 let noFaceStartMs: number | null = null;
@@ -133,6 +136,9 @@ function detectionLoop(video: HTMLVideoElement): void {
       const firstShape = result.faceBlendshapes[0];
       if (firstShape !== undefined) {
         const score = avgBlink(firstShape);
+        latestBlinkScore = score;
+        // Feeds calibration while it is running; no-op otherwise.
+        onCalibrationSample(score);
         // REQ-13 — dev recorder (tree-shaken in production)
         if (import.meta.env.VITE_RECORD_SESSION === '1') {
           recordSample(now, score);
@@ -263,4 +269,9 @@ export function stopVision(): void {
  */
 export function setThresholds(closeThreshold: number, openThreshold: number): void {
   blinkState = makeInitialState(closeThreshold, openThreshold);
+}
+
+/** Latest averaged eyeBlink score in [0, 1]; 0 before the first face is seen. */
+export function getLatestBlinkScore(): number {
+  return latestBlinkScore;
 }
