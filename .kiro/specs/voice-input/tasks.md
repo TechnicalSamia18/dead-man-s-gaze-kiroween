@@ -99,9 +99,10 @@ Build the five modules that turn spoken words and microphone loudness into typed
   - [x] 2.3 Write property test for RMS clamp invariant
     - **Property 5: RMS is always in `[0, 1]`**
     - For any `Float32Array` of arbitrary float values (including values outside `[-1, 1]`, and empty arrays), `classifyVolume` returns `rms` satisfying `0 <= rms <= 1`
-    - The generator MUST use `fc.float({ noNaN: false })` to include NaN and Infinity values
+    - The generator MUST make NaN, `Infinity` and `-Infinity` common, not just possible: weight `fc.float({ noNaN: false })` equally with `fc.constantFrom(NaN, Infinity, -Infinity)` via `fc.oneof`, so most generated arrays contain at least one special value
+    - Why: `fc.float({ noNaN: false })` alone almost never yields NaN in short arrays, so with the default 100 runs the property passed even against code with no NaN handling (it only failed at 10,000 runs, smallest case `[NaN]`). The weighted generator catches that bug within 100 runs
     - The property verifies that even with NaN/Infinity samples, `rms` is always in `[0, 1]` because the classifier sanitises those values to `0` before computing RMS
-    - Use `fc.array(fc.float({ noNaN: false }), { maxLength: 2048 })`
+    - Use `fc.array(fc.oneof({ arbitrary: fc.float({ noNaN: false }), weight: 1 }, { arbitrary: fc.constantFrom(NaN, Infinity, -Infinity), weight: 1 }), { maxLength: 2048 })` with the default `numRuns`
     - **Validates: Requirements 6.5**
 
   Completion check: `npm run typecheck && npm test` pass. No test imports from DOM, MediaPipe, Three.js, or browser APIs.
