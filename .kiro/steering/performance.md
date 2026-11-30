@@ -1,6 +1,6 @@
 ---
 inclusion: fileMatch
-fileMatchPattern: "src/render/**,src/game/**"
+fileMatchPattern: ["src/render/**", "src/game/**", "src/input/vision/**"]
 ---
 
 # Performance Budget
