@@ -12,6 +12,7 @@
 
 import { eventBus } from '../events';
 import { matchSpell } from './spellMatcher';
+import { isFatalSpeechError } from './speechErrors';
 
 // Minimal local typings: the Web Speech API is not reliably present in the
 // DOM lib, and webkitSpeechRecognition never is.
@@ -89,7 +90,13 @@ export function startSpeech(getLatestRms: () => number): void {
   };
 
   instance.onerror = (event) => {
+    // Routine codes ('no-speech' after silence, 'aborted' on restart) are not a
+    // lost mic; onend fires next and auto-restarts recognition.
+    if (!isFatalSpeechError(event.error)) return;
     eventBus.emit({ type: 'SENSOR_LOST', sensor: 'mic', reason: event.error });
+    // Restarting after a real failure (e.g. 'not-allowed') would just fail again
+    // in a loop, emitting SENSOR_LOST each time.
+    stopping = true;
   };
 
   instance.onend = () => {

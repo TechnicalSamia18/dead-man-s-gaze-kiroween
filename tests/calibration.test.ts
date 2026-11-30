@@ -8,7 +8,7 @@
 import { describe, expect, it } from 'vitest';
 import * as fc from 'fast-check';
 import { DEFAULT_CLOSE_THRESHOLD, DEFAULT_OPEN_THRESHOLD } from '../src/input/vision/blinkReducer';
-import { computeThresholds } from '../src/input/calibration/calibration';
+import { computeThresholds, getCalibrationPhase } from '../src/input/calibration/calibration';
 
 // ─── Unit tests ───────────────────────────────────────────────────────────────
 
@@ -125,3 +125,8 @@ describe('computeThresholds — fast-check properties (full [0,1] range)', () =>
   });
 });
 
+describe('getCalibrationPhase — initial state', () => {
+  it("returns 'IDLE' before calibration has ever run, not 'DONE'", () => {
+    expect(getCalibrationPhase()).toBe('IDLE');
+  });
+});

@@ -105,3 +105,13 @@ steering, MCP, property-based testing, powers.
   it, found that onCalibrationSample() was never called, so calibration always
   fell back to default thresholds. Unit and property tests didn't catch it because
   the wiring between modules wasn't tested. Fixed in visionAdapter.ts.
+
+## 2026-11-30 (first live sensor test)
+- First real test on sensors.html with webcam and mic: BLINK, DOUBLE_BLINK,
+  LONG_CLOSE pairs, HEAD_YAW and SPELL_SPOKEN all worked.
+- Found in live testing (not catchable by unit tests): Chrome's 'no-speech'
+  error after silence was treated as a lost mic; a loud shout peaked at
+  rms ~0.46, below the 0.6 shout threshold, so shouting never registered
+  (asked Samia to lower it to 0.3); the calibration phase read DONE before
+  calibration ran; the browser had picked a phone camera over the laptop
+  webcam.

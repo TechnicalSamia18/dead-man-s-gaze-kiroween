@@ -117,7 +117,7 @@ Build the five modules that turn spoken words and microphone loudness into typed
   - On each result: process only `event.results[event.resultIndex]` (top alternative, index 0); pass transcript to `matchSpell`; if match non-null emit `SPELL_SPOKEN { spell, confidence, volume: getLatestRms() }`
   - Deduplication via `emittedIndices: Set<number>`: in `onresult`, if `emittedIndices.has(event.resultIndex)` return immediately without calling `matchSpell`; if a match is found, add `event.resultIndex` to `emittedIndices` before emitting `SPELL_SPOKEN`
   - In `stopSpeech()`: call `emittedIndices.clear()` to reset state for a fresh session
-  - On `onerror`: emit `SENSOR_LOST { sensor: 'mic', reason: event.error }`
+  - On `onerror`: classify with the pure `isFatalSpeechError()` (`src/input/voice/speechErrors.ts`, unit-tested in `tests/speechErrors.test.ts`). Real failures (`not-allowed`, `service-not-allowed`, `audio-capture`, `network`, `language-not-supported`) emit `SENSOR_LOST { sensor: 'mic', reason: event.error }` and set `stopping = true`, so recognition stays stopped until voice is restarted with `stopVoice()` then `startVoice()`. Routine codes (`no-speech` after silence, `aborted` on restart) and any other code emit nothing; `onend` restarts recognition
   - On `onend`: auto-restart via `recognition.start()` unless `stopSpeech()` was called (use a `stopping` guard flag)
   - `stopSpeech()`: set `stopping = true`, call `recognition?.stop()`, null out the instance
   - No spell strings hard-coded; all spell data comes via `matchSpell` from `spellMatcher.ts`

@@ -169,7 +169,7 @@
 
   Exports:
   ```typescript
-  export type CalibrationPhase = 'OPEN_EYES' | 'BLINK_NOW' | 'DONE';
+  export type CalibrationPhase = 'IDLE' | 'OPEN_EYES' | 'BLINK_NOW' | 'DONE';
   export interface ThresholdResult {
     blinkThreshold: number;
     noiseFloor: number;
@@ -191,7 +191,7 @@
     - `noiseFloor = openMean`
     - `openThreshold = noiseFloor + (blinkThreshold - noiseFloor) * 0.4`
   - If fewer than 10 open readings **or** fewer than 3 closure peaks **or** `closedMean - openMean < MIN_CALIBRATION_SEPARATION` (0.15, defined in `calibration.ts`): `computeThresholds` returns `DEFAULT_CLOSE_THRESHOLD` / `DEFAULT_OPEN_THRESHOLD` imported from `blinkReducer.ts`. No literals defined in `calibration.ts`.
-  - `getCalibrationPhase()` returns the current phase label so the World lane calibration screen can show the right prompt.
+  - `getCalibrationPhase()` returns the current phase label so the World lane calibration screen can show the right prompt. It returns `IDLE` before calibration has ever run (initial state) and `DONE` only after a calibration has finished, so a screen can't mistake "never ran" for "finished".
 
   **Tests — `tests/calibration.test.ts`**
 

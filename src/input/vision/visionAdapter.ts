@@ -33,6 +33,12 @@ let smoothedYaw = 0;
 /** Most recent averaged eyeBlink score, for dev tools. */
 let latestBlinkScore = 0;
 
+// ── Diagnostics (console only) ────────────────────────────────────────────────
+let firstDetectionLogged = false;
+/** null = no detection yet; logs only when face presence changes. */
+let lastFaceFound: boolean | null = null;
+let detectionErrorReported = false;
+
 /** Timestamp (ms) when the face was last detected. null = face is currently present. */
 let noFaceStartMs: number | null = null;
 /** Whether SENSOR_LOST has already been emitted for the current absence gap. */
@@ -125,7 +131,33 @@ function detectionLoop(video: HTMLVideoElement): void {
   if (now - lastDetectionMs >= DETECTION_INTERVAL_MS) {
     lastDetectionMs = now;
 
-    const result = faceLandmarker.detectForVideo(video, now);
+    let result: ReturnType<FaceLandmarker['detectForVideo']>;
+    try {
+      result = faceLandmarker.detectForVideo(video, now);
+    } catch (err: unknown) {
+      // Without this catch, one throw would skip the reschedule below and
+      // silently kill the loop. Report once, keep trying.
+      if (!detectionErrorReported) {
+        detectionErrorReported = true;
+        const reason = err instanceof Error ? err.message : String(err);
+        console.error('[vision] detectForVideo threw:', err);
+        eventBus.emit({ type: 'SENSOR_LOST', sensor: 'camera', reason: `detectForVideo: ${reason}` });
+      }
+      setTimeout(() => requestAnimationFrame(() => detectionLoop(video)), 0);
+      return;
+    }
+
+    if (!firstDetectionLogged) {
+      firstDetectionLogged = true;
+      console.info(
+        `[vision] first detection result: ${result.faceBlendshapes.length} face(s), video ${video.videoWidth}x${video.videoHeight}`,
+      );
+    }
+    const faceFound = result.faceBlendshapes.length > 0;
+    if (faceFound !== lastFaceFound) {
+      lastFaceFound = faceFound;
+      console.info(`[vision] face found: ${faceFound ? 'yes' : 'no'}`);
+    }
 
     if (result.faceBlendshapes.length === 0) {
       handleNoFace(now);
@@ -177,7 +209,9 @@ export async function startVision(): Promise<void> {
   // Try GPU first; fall back to CPU on failure before giving up.
   let landmarker: FaceLandmarker;
   try {
+    console.info('[vision] loading WASM fileset from', WASM_CDN);
     const vision = await FilesetResolver.forVisionTasks(WASM_CDN);
+    console.info('[vision] fileset loaded');
     const baseOptions = {
       modelAssetPath: '/models/face_landmarker.task',
       delegate: 'GPU' as const,
@@ -193,15 +227,19 @@ export async function startVision(): Promise<void> {
         baseOptions,
         ...sharedOptions,
       });
-    } catch {
+      console.info('[vision] landmarker created with GPU delegate');
+    } catch (gpuErr: unknown) {
       // GPU delegate failed — retry with CPU
+      console.info('[vision] GPU delegate failed, retrying with CPU:', gpuErr);
       landmarker = await FaceLandmarker.createFromOptions(vision, {
         baseOptions: { ...baseOptions, delegate: 'CPU' },
         ...sharedOptions,
       });
+      console.info('[vision] landmarker created with CPU delegate');
     }
   } catch (err: unknown) {
     const reason = err instanceof Error ? err.message : String(err);
+    console.info('[vision] model load failed:', err);
     eventBus.emit({ type: 'SENSOR_LOST', sensor: 'camera', reason });
     return;
   }
@@ -209,8 +247,10 @@ export async function startVision(): Promise<void> {
   let mediaStream: MediaStream;
   try {
     mediaStream = await navigator.mediaDevices.getUserMedia({ video: true });
+    console.info('[vision] camera stream started');
   } catch (err: unknown) {
     const reason = err instanceof Error ? err.message : String(err);
+    console.info('[vision] camera stream failed:', err);
     eventBus.emit({ type: 'SENSOR_LOST', sensor: 'camera', reason });
     // Clean up the landmarker we just loaded
     landmarker.close();
@@ -228,7 +268,19 @@ export async function startVision(): Promise<void> {
   video.style.left = '-9999px';
   document.body.appendChild(video);
 
-  await video.play();
+  try {
+    await video.play();
+    console.info(`[vision] video playing (${video.videoWidth}x${video.videoHeight})`);
+  } catch (err: unknown) {
+    // Previously uncaught: startVision() would reject instead of emitting SENSOR_LOST.
+    const reason = err instanceof Error ? err.message : String(err);
+    console.info('[vision] video.play() failed:', err);
+    eventBus.emit({ type: 'SENSOR_LOST', sensor: 'camera', reason: `video.play: ${reason}` });
+    mediaStream.getTracks().forEach((track) => track.stop());
+    video.remove();
+    landmarker.close();
+    return;
+  }
 
   // Commit state only after both resources are ready
   faceLandmarker = landmarker;
@@ -239,6 +291,9 @@ export async function startVision(): Promise<void> {
   noFaceLostEmitted = false;
   blinkState = makeInitialState();
   smoothedYaw = 0;
+  firstDetectionLogged = false;
+  lastFaceFound = null;
+  detectionErrorReported = false;
 
   // REQ-11 — Start detection loop
   requestAnimationFrame(() => detectionLoop(video));

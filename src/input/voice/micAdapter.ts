@@ -12,6 +12,8 @@ import { classifyVolume } from './volumeClassifier';
 
 const POLL_INTERVAL_MS = 100; // ≤ 10 Hz
 const FFT_SIZE = 2048;
+/** How long to wait for AudioContext.resume() before reporting its state. */
+const RESUME_TIMEOUT_MS = 1000;
 
 let stream: MediaStream | null = null;
 let audioContext: AudioContext | null = null;
@@ -21,6 +23,14 @@ let latestRms = 0;
 
 /** Requests the microphone and starts emitting VOLUME events. Never throws. */
 export async function startMic(): Promise<void> {
+  // Create and resume the AudioContext before the first await, while we are
+  // still inside the caller's user gesture. Created after getUserMedia (which
+  // may wait on a permission prompt), Chrome can leave it 'suspended', and an
+  // AnalyserNode on a suspended context reads all zeros (rms exactly 0).
+  const ctx = new AudioContext();
+  audioContext = ctx;
+  const resumed = ctx.resume();
+
   try {
     stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
   } catch (err) {
@@ -29,13 +39,23 @@ export async function startMic(): Promise<void> {
       sensor: 'mic',
       reason: err instanceof Error ? err.message : String(err),
     });
+    void ctx.close();
+    audioContext = null;
     return;
   }
 
-  audioContext = new AudioContext();
-  const node = audioContext.createAnalyser();
+  // resume() can stay pending forever without a gesture; don't let that hang startVoice().
+  await Promise.race([
+    resumed.catch(() => undefined),
+    new Promise<void>((resolve) => setTimeout(resolve, RESUME_TIMEOUT_MS)),
+  ]);
+  if (ctx.state !== 'running') {
+    eventBus.emit({ type: 'SENSOR_LOST', sensor: 'mic', reason: `AudioContext ${ctx.state}` });
+  }
+
+  const node = ctx.createAnalyser();
   node.fftSize = FFT_SIZE;
-  audioContext.createMediaStreamSource(stream).connect(node);
+  ctx.createMediaStreamSource(stream).connect(node);
   analyser = node;
 
   const buffer = new Float32Array(node.fftSize);

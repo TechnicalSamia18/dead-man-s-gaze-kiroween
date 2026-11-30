@@ -310,7 +310,10 @@ function startSpeech(getLatestRms: () => number): void {
   };
 
   recognition.onerror = (event) => {
+    // Routine codes ('no-speech', 'aborted') just let onend restart.
+    if (!isFatalSpeechError(event.error)) return;
     eventBus.emit({ type: 'SENSOR_LOST', sensor: 'mic', reason: event.error });
+    stopping = true; // real failure: no auto-restart until stopVoice() + startVoice()
   };
 
   recognition.onend = () => {
@@ -492,7 +495,8 @@ For any `Float32Array` of arbitrary float values (including values outside `[-1,
 | Failure | Where detected | Response |
 |---------|---------------|----------|
 | `SpeechRecognition` absent | `speechAdapter.startSpeech()` | Emit `SENSOR_LOST { sensor: 'mic', reason: 'SpeechRecognition not supported' }`; return; keyboard fallback remains active |
-| `SpeechRecognition.onerror` fires | `recognition.onerror` | Emit `SENSOR_LOST { sensor: 'mic', reason: event.error }` |
+| `SpeechRecognition.onerror` fires with a real failure (`not-allowed`, `service-not-allowed`, `audio-capture`, `network`, `language-not-supported`) | `recognition.onerror` via `isFatalSpeechError` | Emit `SENSOR_LOST { sensor: 'mic', reason: event.error }`; stop auto-restart until `stopVoice()` then `startVoice()` |
+| `SpeechRecognition.onerror` fires with a routine code (`no-speech` after silence, `aborted` on restart, or any other code) | `recognition.onerror` | Emit nothing; `onend` auto-restarts recognition |
 | `SpeechRecognition.onend` fires unexpectedly | `recognition.onend` | Auto-restart `recognition.start()` unless `stopSpeech()` was called first |
 | `getUserMedia` rejected | `startMic()` catch | Emit `SENSOR_LOST { sensor: 'mic', reason: err.message }`; return |
 | Transcript matches nothing | `speechAdapter.onresult` | Emit nothing (matcher returns `null`) |

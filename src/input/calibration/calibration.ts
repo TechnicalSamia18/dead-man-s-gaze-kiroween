@@ -2,6 +2,7 @@
  * Calibration orchestrator — runs a ~6 s measurement routine and emits CALIBRATION_DONE.
  *
  * Phases:
+ *   IDLE                 Initial state; calibration has never run.
  *   OPEN_EYES  (0–2 s)   Player holds eyes open; collect open-eye scores.
  *   BLINK_NOW  (2–5 s)   Player blinks slowly 3×; collect closure peaks.
  *   DONE       (>5 s)    Thresholds computed, CALIBRATION_DONE emitted.
@@ -29,12 +30,13 @@ const MIN_CLOSED_PEAKS = 3; // player asked to blink 3 times
 const MIN_CALIBRATION_SEPARATION = 0.15;
 
 // ── Phase label exposed to the World lane's calibration screen ────────────────
-export type CalibrationPhase = 'OPEN_EYES' | 'BLINK_NOW' | 'DONE';
+// IDLE is the initial state, so a calibration screen can't mistake "never ran" for DONE.
+export type CalibrationPhase = 'IDLE' | 'OPEN_EYES' | 'BLINK_NOW' | 'DONE';
 
 // ── Module-level state ────────────────────────────────────────────────────────
 let calibrating = false;
 let startMs = 0;
-let currentPhase: CalibrationPhase = 'DONE';
+let currentPhase: CalibrationPhase = 'IDLE';
 
 /** Phase 1 raw scores collected during the open-eye window. */
 const openScores: number[] = [];
@@ -104,7 +106,7 @@ function mean(values: number[]): number {
 function resetState(): void {
   calibrating = false;
   startMs = 0;
-  currentPhase = 'DONE';
+  currentPhase = 'IDLE';
   openScores.length = 0;
   closurePeaks.length = 0;
   currentClosurePeak = null;
@@ -123,25 +125,30 @@ function finishCalibration(): void {
 
 /**
  * Returns the current calibration phase so the World lane's UI can show the right prompt.
- * Returns 'DONE' both before calibration starts and after it finishes.
+ * Returns 'IDLE' before calibration has ever run and 'DONE' once it has finished.
  */
 export function getCalibrationPhase(): CalibrationPhase {
   return currentPhase;
 }
 
+/** The running calibration, so a second call can wait on it instead of resolving early. */
+let inFlight: Promise<void> | null = null;
+
 /**
- * Starts the calibration routine. Resolves after ~6 s when CALIBRATION_DONE is emitted.
- * A second call while already running is a no-op and returns immediately.
+ * Starts the calibration routine. Resolves after ~5 s, once CALIBRATION_DONE has been emitted.
+ * A second call while already running does not start a new routine; it returns the same
+ * promise, so it also resolves only after CALIBRATION_DONE. (Previously it resolved
+ * immediately, which let callers report "finished" before any CALIBRATION_DONE.)
  */
-export async function startCalibration(): Promise<void> {
-  if (calibrating) return;
+export function startCalibration(): Promise<void> {
+  if (inFlight !== null) return inFlight;
 
   resetState();
   calibrating = true;
   startMs = performance.now();
   currentPhase = 'OPEN_EYES';
 
-  return new Promise<void>((resolve) => {
+  inFlight = new Promise<void>((resolve, reject) => {
     const intervalId = setInterval(() => {
       const elapsed = performance.now() - startMs;
 
@@ -153,11 +160,19 @@ export async function startCalibration(): Promise<void> {
       // Finalise when Phase 2 ends
       if (elapsed >= PHASE_2_END_MS && currentPhase === 'BLINK_NOW') {
         clearInterval(intervalId);
-        finishCalibration();
-        resolve();
+        try {
+          finishCalibration();
+          resolve();
+        } catch (err: unknown) {
+          // Never resolve without CALIBRATION_DONE having been emitted.
+          reject(err instanceof Error ? err : new Error(String(err)));
+        } finally {
+          inFlight = null;
+        }
       }
     }, 50);
   });
+  return inFlight;
 }
 
 /**
