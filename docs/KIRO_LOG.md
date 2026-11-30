@@ -26,3 +26,12 @@ steering, MCP, property-based testing, powers.
   the vision and voice folders were off-limits.
 - Lesson: check the steering panel for warnings; a broken steering file fails
   silently and Kiro just works without that guidance.
+
+## 2026-11-30 (spec)
+- Feature used: spec-driven development
+- What happened: Generated the vision-input spec from docs/spec-briefs/vision-input.md.
+  Before approving, asked Kiro for three changes: move the HEAD_YAW test to the task
+  that implements it, add default thresholds for before calibration, and require two
+  BLINKs before a DOUBLE_BLINK.
+- Screenshots: screenshots/2026-11-30-vision-requirements.png, -design.png, -tasks.png
+- Lesson: reviewing the spec caught gaps that would have become bugs later.

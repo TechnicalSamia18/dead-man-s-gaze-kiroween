@@ -101,10 +101,13 @@
 
 ## REQ-08 — SENSOR_LOST on Face Absence
 
-**When** no face has been detected for a continuous period of 1 second while vision is running,
-**the system shall** emit `SENSOR_LOST { sensor: 'camera', reason: 'No face detected for 1 s' }` on `eventBus`.
+**When** no face has been detected for a continuous period of 3 seconds while vision is running,
+**the system shall** emit `SENSOR_LOST { sensor: 'camera', reason: 'No face detected for 3 s' }` on `eventBus` exactly once per loss event.
 
-**The system shall** resume normal event emission without re-emitting `SENSOR_LOST` once a face is detected again.
+Absences shorter than 3 seconds (glancing away, briefly covering the face) are normal and shall produce no event.
+
+**When** a face is subsequently detected after a loss,
+**the system shall** resume normal event emission. A new 3-second countdown begins only if the face disappears again.
 
 ---
 
@@ -114,21 +117,6 @@
 **the system shall** initialise `closeThreshold` and `openThreshold` from the constants defined in `src/input/vision/blinkReducer.ts` — specifically `DEFAULT_CLOSE_THRESHOLD = 0.5` and `DEFAULT_OPEN_THRESHOLD = 0.25`. These values shall not be sourced from `src/config/constants.ts` (which has no suitable blendshape-score constants) and shall not be hard-coded anywhere outside `blinkReducer.ts`.
 
 **When** `CALIBRATION_DONE` is received, the adapter shall replace both thresholds in the live reducer state with the calibrated values, and all subsequent detections shall use the calibrated thresholds.
-
----
-
-## REQ-10 — Calibration
-
-**When** `startCalibration()` is called,
-**the system shall** run a ~5-second calibration routine that collects blink scores while guiding the user to look normally (open phase) and then blink deliberately (closed phase).
-
-**When** calibration completes,
-**the system shall** derive `blinkThreshold` (the close threshold, midpoint between mean open and mean closed scores) and `noiseFloor` (the mean open-eye score) from the collected samples, then emit `CalibrationDoneEvent { type: 'CALIBRATION_DONE', blinkThreshold, noiseFloor }` on `eventBus` with the two values.
-
-**The system shall** set the open threshold to `noiseFloor + (blinkThreshold - noiseFloor) * 0.4` to provide hysteresis, and pass both thresholds to the blink reducer for all subsequent detections.
-
-**When** calibration cannot gather sufficient samples (fewer than 10 open-eye readings or fewer than 5 closed-eye readings),
-**the system shall** fall back to default thresholds derived from `constants.ts` values and still emit `CALIBRATION_DONE`.
 
 ---
 

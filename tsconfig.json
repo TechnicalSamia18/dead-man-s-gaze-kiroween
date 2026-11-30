@@ -11,7 +11,7 @@
     "exactOptionalPropertyTypes": true,
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "outDir": "./dist",
-    "rootDir": "./src",
+    "rootDir": ".",
     "types": ["vitest/globals", "vite/client"],
     "skipLibCheck": true
   },
