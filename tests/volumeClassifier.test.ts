@@ -60,6 +60,28 @@ describe('classifyVolume — unit cases', () => {
   });
 });
 
+describe('classifyVolume — NaN and Infinity samples', () => {
+  const inRange = (rms: number): boolean => rms >= 0 && rms <= 1;
+
+  it('treats a single NaN sample as 0', () => {
+    expect(classifyVolume(new Float32Array([NaN]))).toEqual({ rms: 0, isShouting: false });
+  });
+
+  it('returns rms in [0, 1] for [Infinity]', () => {
+    expect(inRange(classifyVolume(new Float32Array([Infinity])).rms)).toBe(true);
+  });
+
+  it('returns rms in [0, 1] for [-Infinity]', () => {
+    expect(inRange(classifyVolume(new Float32Array([-Infinity])).rms)).toBe(true);
+  });
+
+  it('returns rms in [0, 1] for a mix like [0.5, NaN, Infinity]', () => {
+    const { rms } = classifyVolume(new Float32Array([0.5, NaN, Infinity]));
+    expect(Number.isFinite(rms)).toBe(true);
+    expect(inRange(rms)).toBe(true);
+  });
+});
+
 // ── 2.2 Property 4: isShouting is the exact threshold comparison ──────────────
 
 describe('Property 4: isShouting is the exact threshold comparison', () => {
@@ -79,10 +101,18 @@ describe('Property 4: isShouting is the exact threshold comparison', () => {
 
 // ── 2.3 Property 5: RMS is always in [0, 1] ───────────────────────────────────
 
+// fc.float() alone almost never produces NaN in short arrays, so with the default
+// 100 runs this property passed even against code with no NaN handling. Weighting
+// special values equally with ordinary floats puts at least one in most arrays.
+const sampleValue = fc.oneof(
+  { arbitrary: fc.float({ noNaN: false }), weight: 1 },
+  { arbitrary: fc.constantFrom(NaN, Infinity, -Infinity), weight: 1 },
+);
+
 describe('Property 5: RMS is always in [0, 1]', () => {
   it('returns 0 <= rms <= 1 for any samples, including NaN, Infinity and empty arrays', () => {
     fc.assert(
-      fc.property(fc.array(fc.float({ noNaN: false }), { maxLength: 2048 }), (values) => {
+      fc.property(fc.array(sampleValue, { maxLength: 2048 }), (values) => {
         const { rms } = classifyVolume(Float32Array.from(values));
         return rms >= 0 && rms <= 1;
       }),

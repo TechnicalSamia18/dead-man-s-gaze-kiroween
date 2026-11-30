@@ -95,3 +95,7 @@ steering, MCP, property-based testing, powers.
   tests from the spec still guarded the work.
 - Claude Code found that Kiro's spec named a non-existent Web Audio method
   (getTimeDomainData); corrected to getFloatTimeDomainData in code and spec.
+- PBT lesson: Property 5 as specified rarely generated NaN, so it passed 100 runs even
+  against code without NaN handling (it only failed at 10,000 runs, smallest case [NaN]).
+  Fixed by biasing the generator toward NaN/Infinity; the property now catches the bug
+  within 100 runs.
