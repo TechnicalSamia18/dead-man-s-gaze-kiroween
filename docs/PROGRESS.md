@@ -83,8 +83,8 @@
   - Adjacent-pair concatenation handles 'be gone' → 'begone'
   - 28 tests: 21 unit + 3 property-based (Properties 1–3 of Requirements 6.1–6.3)
   - `npm run typecheck` → ✅ `npm test` → ✅ (63 tests total passing)
-- [ ] Volume classifier + property tests
-- [ ] Web Speech adapter
-- [ ] Mic volume adapter
-- [ ] Voice controller lifecycle
+- [✓] Volume classifier + property tests
+- [✓] Web Speech adapter
+- [✓] Mic volume adapter
+- [✓] Voice controller lifecycle
 - [ ] Integration with the World lane

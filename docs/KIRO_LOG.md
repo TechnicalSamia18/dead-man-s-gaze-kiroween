@@ -87,4 +87,11 @@ steering, MCP, property-based testing, powers.
   - NaN/Infinity audio samples sanitised so RMS always stays in [0, 1]
 - Lesson: reviewing the spec found bugs that tests alone wouldn't have, because
   they were in the requirements themselves.
-  
+
+## 2026-11-30 (voice tasks 2-5)
+- Kiro credits ran out after voice Task 1. Tasks 2-5 (volume classifier, speech adapter,
+  mic adapter, voice controller) were implemented with Claude Code, following Kiro's
+  tasks.md, requirements.md and design.md unchanged. The Kiro hook and the property
+  tests from the spec still guarded the work.
+- Claude Code found that Kiro's spec named a non-existent Web Audio method
+  (getTimeDomainData); corrected to getFloatTimeDomainData in code and spec.

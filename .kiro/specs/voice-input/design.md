@@ -367,7 +367,7 @@ async function startMic(): Promise<void> {
 
   const buffer = new Float32Array(analyser.fftSize);
   intervalId = setInterval(() => {
-    analyser!.getTimeDomainData(buffer);
+    analyser!.getFloatTimeDomainData(buffer);
     const { rms, isShouting } = classifyVolume(buffer);
     latestRms = rms;
     eventBus.emit({ type: 'VOLUME', rms, isShouting });

@@ -1,0 +1,68 @@
+/**
+ * Mic Adapter — src/input/voice/micAdapter.ts
+ *
+ * Owns the getUserMedia audio stream and a Web Audio AnalyserNode. Polls the
+ * time-domain data at most 10 times per second, classifies it with the pure
+ * volume classifier and emits VOLUME. Loudness is computed entirely in the
+ * browser; no audio leaves the device from this module.
+ */
+
+import { eventBus } from '../events';
+import { classifyVolume } from './volumeClassifier';
+
+const POLL_INTERVAL_MS = 100; // ≤ 10 Hz
+const FFT_SIZE = 2048;
+
+let stream: MediaStream | null = null;
+let audioContext: AudioContext | null = null;
+let analyser: AnalyserNode | null = null;
+let intervalId: ReturnType<typeof setInterval> | null = null;
+let latestRms = 0;
+
+/** Requests the microphone and starts emitting VOLUME events. Never throws. */
+export async function startMic(): Promise<void> {
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+  } catch (err) {
+    eventBus.emit({
+      type: 'SENSOR_LOST',
+      sensor: 'mic',
+      reason: err instanceof Error ? err.message : String(err),
+    });
+    return;
+  }
+
+  audioContext = new AudioContext();
+  const node = audioContext.createAnalyser();
+  node.fftSize = FFT_SIZE;
+  audioContext.createMediaStreamSource(stream).connect(node);
+  analyser = node;
+
+  const buffer = new Float32Array(node.fftSize);
+  intervalId = setInterval(() => {
+    node.getFloatTimeDomainData(buffer);
+    const { rms, isShouting } = classifyVolume(buffer);
+    latestRms = rms;
+    eventBus.emit({ type: 'VOLUME', rms, isShouting });
+  }, POLL_INTERVAL_MS);
+}
+
+/** Stops polling and fully releases the microphone. */
+export function stopMic(): void {
+  if (intervalId !== null) {
+    clearInterval(intervalId);
+    intervalId = null;
+  }
+  analyser?.disconnect();
+  analyser = null;
+  void audioContext?.close();
+  audioContext = null;
+  stream?.getTracks().forEach((track) => track.stop());
+  stream = null;
+  latestRms = 0;
+}
+
+/** Most recent normalised RMS in [0, 1]; 0 before the first sample. */
+export function getLatestRms(): number {
+  return latestRms;
+}

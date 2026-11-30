@@ -72,7 +72,7 @@ Build the five modules that turn spoken words and microphone loudness into typed
 
 ---
 
-- [ ] 2. Volume classifier + tests
+- [x] 2. Volume classifier + tests
   - Create `src/input/voice/volumeClassifier.ts` and `tests/volumeClassifier.test.ts`
   - Implement the pure `classifyVolume(samples: Float32Array): VolumeResult` function
   - Algorithm: empty array → `{ rms: 0, isShouting: false }`; otherwise `rawRms = sqrt(Σ s[i]² / n)`; clamp to `[0, 1]`; `isShouting = rms >= SHOUT_RMS_THRESHOLD`
@@ -80,7 +80,7 @@ Build the five modules that turn spoken words and microphone loudness into typed
   - No browser APIs, DOM globals, Web Audio nodes, or `eventBus` imports
   - _Requirements: 2.1, 2.2, 2.3, 2.4, 2.5, 2.6, 2.7, 2.8_
 
-  - [ ] 2.1 Write unit tests for volume classifier
+  - [x] 2.1 Write unit tests for volume classifier
     - Empty `Float32Array` → `{ rms: 0, isShouting: false }`
     - All-zero samples → `{ rms: 0, isShouting: false }`
     - All samples at `0.5` → `rms ≈ 0.5`, `isShouting` matches threshold comparison
@@ -90,13 +90,13 @@ Build the five modules that turn spoken words and microphone loudness into typed
     - Single sample just below threshold → `isShouting === false`
     - _Requirements: 2.2, 2.3, 2.4, 2.5, 2.6_
 
-  - [ ] 2.2 Write property test for isShouting threshold invariant
+  - [x] 2.2 Write property test for isShouting threshold invariant
     - **Property 4: `isShouting` is the exact threshold comparison**
     - For any `v` in `[0, 1]` and any length `n ∈ [1, 2048]`, filling a `Float32Array(n)` with `v` and calling `classifyVolume` yields `isShouting === (rms >= SHOUT_RMS_THRESHOLD)`
     - Use `fc.float({ min: 0, max: 1, noNaN: true })` and `fc.integer({ min: 1, max: 2048 })`
     - **Validates: Requirements 6.4**
 
-  - [ ] 2.3 Write property test for RMS clamp invariant
+  - [x] 2.3 Write property test for RMS clamp invariant
     - **Property 5: RMS is always in `[0, 1]`**
     - For any `Float32Array` of arbitrary float values (including values outside `[-1, 1]`, and empty arrays), `classifyVolume` returns `rms` satisfying `0 <= rms <= 1`
     - The generator MUST use `fc.float({ noNaN: false })` to include NaN and Infinity values
@@ -108,7 +108,7 @@ Build the five modules that turn spoken words and microphone loudness into typed
 
 ---
 
-- [ ] 3. Web Speech adapter
+- [x] 3. Web Speech adapter
   - Create `src/input/voice/speechAdapter.ts`
   - Exports: `startSpeech(getLatestRms: () => number): void` and `stopSpeech(): void`
   - On start: check `window.SpeechRecognition ?? window.webkitSpeechRecognition`; if absent, emit `SENSOR_LOST { sensor: 'mic', reason: 'SpeechRecognition not supported' }` and return
@@ -128,12 +128,12 @@ Build the five modules that turn spoken words and microphone loudness into typed
 
 ---
 
-- [ ] 4. Mic volume adapter
+- [x] 4. Mic volume adapter
   - Create `src/input/voice/micAdapter.ts`
   - Exports: `startMic(): Promise<void>`, `stopMic(): void`, `getLatestRms(): number`
   - On start: call `navigator.mediaDevices.getUserMedia({ audio: true, video: false })`; on rejection emit `SENSOR_LOST { sensor: 'mic', reason: err.message }` and return
   - Create `AudioContext` and `AnalyserNode` with `fftSize = 2048`; connect stream source to analyser
-  - Poll with `setInterval(..., 100)` (≤10 Hz): call `analyser.getTimeDomainData(buffer)`, pass to `classifyVolume`, store result in `latestRms`, emit `VOLUME { rms, isShouting }`
+  - Poll with `setInterval(..., 100)` (≤10 Hz): call `analyser.getFloatTimeDomainData(buffer)`, pass to `classifyVolume`, store result in `latestRms`, emit `VOLUME { rms, isShouting }`
   - `getLatestRms()`: returns the most recent normalised RMS value (initially `0`)
   - `stopMic()`: clear the interval, disconnect analyser, close `AudioContext`, stop all stream tracks, reset `latestRms` to `0`; must release the microphone completely
   - Allowed imports: `volumeClassifier.ts`, `src/input/events.ts` (`eventBus`, types), no Three.js, no game state, no `src/game/`, no `src/render/`
@@ -144,7 +144,7 @@ Build the five modules that turn spoken words and microphone loudness into typed
 
 ---
 
-- [ ] 5. Voice controller + graceful degradation
+- [x] 5. Voice controller + graceful degradation
   - Create `src/input/voice/voiceController.ts`
   - Exports: `startVoice(): Promise<void>` and `stopVoice(): void`
   - `startVoice()`: guard with `started` flag (second call is a no-op); await `startMic()` first so `getLatestRms()` is live before speech fires, then call `startSpeech(getLatestRms)` — sequential startup, not parallel; always resolves, never rejects — both adapters handle their own errors by emitting `SENSOR_LOST`
