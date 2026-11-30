@@ -53,14 +53,7 @@ export async function startMic(): Promise<void> {
     return;
   }
 
-  // resume() can stay pending forever without a gesture; don't let that hang startVoice().
-  await Promise.race([
-    resumed.catch(() => undefined),
-    new Promise<void>((resolve) => setTimeout(resolve, RESUME_TIMEOUT_MS)),
-  ]);
-  if (ctx.state !== 'running') {
-    eventBus.emit({ type: 'SENSOR_LOST', sensor: 'mic', reason: `AudioContext ${ctx.state}` });
-  }
+  await settleResume(ctx, resumed);
 
   const node = ctx.createAnalyser();
   node.fftSize = FFT_SIZE;
@@ -74,7 +67,40 @@ export async function startMic(): Promise<void> {
     latestRms = rms;
     eventBus.emit({ type: 'VOLUME', rms, isShouting });
   }, POLL_INTERVAL_MS);
-  state = 'running';
+  state = ctx.state === 'running' ? 'running' : 'suspended';
+  // Keep state in sync if the browser suspends or resumes the context later.
+  ctx.onstatechange = () => {
+    if (audioContext !== ctx || (state !== 'running' && state !== 'suspended')) return;
+    state = ctx.state === 'running' ? 'running' : 'suspended';
+  };
+}
+
+/**
+ * Waits for a resume() (bounded, since it can stay pending forever without a
+ * user gesture) and emits SENSOR_LOST if the context still isn't running.
+ */
+async function settleResume(ctx: AudioContext, resumed: Promise<void>): Promise<void> {
+  await Promise.race([
+    resumed.catch(() => undefined),
+    new Promise<void>((resolve) => setTimeout(resolve, RESUME_TIMEOUT_MS)),
+  ]);
+  if (ctx.state !== 'running') {
+    eventBus.emit({ type: 'SENSOR_LOST', sensor: 'mic', reason: `AudioContext ${ctx.state}` });
+  }
+}
+
+/**
+ * Resumes a mic whose AudioContext exists but is suspended (polling is still
+ * running but reads zeros). Call from a user gesture: resume() is invoked
+ * before any await. Emits SENSOR_LOST with the state if it still isn't running.
+ */
+export async function resumeMic(): Promise<void> {
+  const ctx = audioContext;
+  if (ctx === null || state !== 'suspended') return;
+  await settleResume(ctx, ctx.resume());
+  if (audioContext === ctx && state === 'suspended' && ctx.state === 'running') {
+    state = 'running';
+  }
 }
 
 /** Stops polling and fully releases the microphone. */

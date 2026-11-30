@@ -7,10 +7,11 @@
  * and the keyboard fallback (started elsewhere) stays active.
  *
  * Calling startVoice() again recovers after a real failure: whichever adapter
- * a fatal error stopped is restarted, and healthy ones are left alone.
+ * a fatal error stopped is restarted, a suspended mic AudioContext is resumed,
+ * and healthy adapters are left alone.
  */
 
-import { getLatestRms, getMicState, startMic, stopMic } from './micAdapter';
+import { getLatestRms, getMicState, resumeMic, startMic, stopMic } from './micAdapter';
 import { getSpeechState, startSpeech, stopSpeech } from './speechAdapter';
 import { planVoiceStart } from './voiceStartPlan';
 
@@ -18,15 +19,16 @@ let started = false;
 
 /**
  * Starts mic loudness tracking, then spell recognition. If voice is already
- * started, restarts only an adapter that a real failure stopped; when
- * everything is healthy this is a no-op.
+ * started, restarts only an adapter that a real failure stopped and resumes a
+ * suspended mic; when everything is healthy this is a no-op.
  */
 export async function startVoice(): Promise<void> {
   const plan = planVoiceStart(started, getMicState(), getSpeechState());
   started = true;
-  // No await before startMic(): it must create its AudioContext inside the
-  // caller's user gesture.
+  // No await before startMic()/resumeMic(): both must touch the AudioContext
+  // inside the caller's user gesture.
   if (plan.startMic) await startMic();
+  else if (plan.resumeMic) await resumeMic();
   if (plan.startSpeech) startSpeech(getLatestRms);
 }
 

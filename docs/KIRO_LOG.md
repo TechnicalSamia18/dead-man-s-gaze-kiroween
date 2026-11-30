@@ -115,3 +115,6 @@ steering, MCP, property-based testing, powers.
   (asked Samia to lower it to 0.3); the calibration phase read DONE before
   calibration ran; the browser had picked a phone camera over the laptop
   webcam.
+- Found by review, not tests: after Chrome restarts recognition, result
+  numbering starts at 0 again, so the per-result dedupe set silently dropped every
+  spell after the first pause. Fixed by clearing it on each restart.

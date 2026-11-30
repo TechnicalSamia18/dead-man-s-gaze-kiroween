@@ -414,10 +414,12 @@ let started = false;
 
 export async function startVoice(): Promise<void> {
   // Pure decision: first call starts both; later calls restart only adapters a
-  // real failure stopped (getMicState() === 'failed' / getSpeechState() === 'failed').
+  // real failure stopped (getMicState() === 'failed' / getSpeechState() === 'failed')
+  // and resume a suspended mic (getMicState() === 'suspended').
   const plan = planVoiceStart(started, getMicState(), getSpeechState());
   started = true;
   if (plan.startMic) await startMic();           // mic first — getLatestRms() is live from here
+  else if (plan.resumeMic) await resumeMic();    // resume() then SENSOR_LOST 'AudioContext <state>' if still not running
   if (plan.startSpeech) startSpeech(getLatestRms); // speech second — attaches live rms callback
 }
 
@@ -507,6 +509,7 @@ For any `Float32Array` of arbitrary float values (including values outside `[-1,
 | Transcript matches nothing | `speechAdapter.onresult` | Emit nothing (matcher returns `null`) |
 | `startVoice()` called again while healthy | `voiceController` via `planVoiceStart` | No-op |
 | `startVoice()` called again after a fatal error | `voiceController` via `planVoiceStart` | Restart only the failed adapter(s): speech if a fatal `onerror` stopped it, mic if `getUserMedia` was rejected; never retry an unsupported `SpeechRecognition` |
+| `startVoice()` called again while the mic's `AudioContext` is suspended | `voiceController` via `planVoiceStart` → `micAdapter.resumeMic()` | Call `resume()`; if still not running, emit `SENSOR_LOST { sensor: 'mic', reason: 'AudioContext <state>' }` |
 | `stopVoice()` before `startVoice()` | `voiceController` | Guard flag `started`; call is a no-op |
 
 ---
