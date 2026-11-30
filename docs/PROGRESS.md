@@ -53,3 +53,18 @@
 - `CALIBRATION_DONE` with `{ blinkThreshold, noiseFloor }` is what gates the transition from calibration screen to gameplay.
 - `SENSOR_LOST` will auto-fall-back to keyboard — handled in `src/ui/calibrationScreen.ts` (Stage 3).
 - Do NOT alter `src/input/events.ts` or `src/config/spells.ts` without messaging first.
+
+---
+
+## Senses lane (Abdullah)
+- [✓] Senses setup: MCP config, product + two-lane boundaries steering,
+  vision brief, face model, Kiro log (PR from a/senses-setup)
+- [✓] Steering fix: fileMatchPattern list syntax
+- [ ] vision-input spec (requirements, design, tasks)
+- [ ] Blink detector + property tests
+- [ ] Calibration
+- [ ] Head yaw
+- [ ] Blink recorder + replay tests + Kiro hook
+- [ ] voice-input spec (Web Speech API)
+- [ ] Spell recognition + volume + property tests
+- [ ] Integration with the World lane

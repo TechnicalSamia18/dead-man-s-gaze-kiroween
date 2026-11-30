@@ -15,3 +15,14 @@ steering, MCP, property-based testing, powers.
 - Screenshot: ![Steering files and MCP servers in Kiro](screenshots/2026-11-27-steering-mcp.png)
 - What it changed / lesson: referencing the contract files from steering should stop Kiro
   inventing event types; verify in Phase 1.
+
+## 2026-11-30
+- Surface: Kiro IDE
+- Feature used: steering
+- What happened: Moved to the team repo. Two steering files (horror-tone,
+  performance) showed "1 problem" in the Kiro panel because fileMatchPattern
+  was a comma-separated string, so Kiro wasn't loading them. Switched to list
+  syntax. Rewrote boundaries.md for two lanes, since the original told Kiro
+  the vision and voice folders were off-limits.
+- Lesson: check the steering panel for warnings; a broken steering file fails
+  silently and Kiro just works without that guidance.
