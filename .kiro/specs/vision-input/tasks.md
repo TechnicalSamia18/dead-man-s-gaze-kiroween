@@ -1,4 +1,4 @@
-# Vision Input — Tasks
+﻿# Vision Input — Tasks
 
 **Lane:** Senses only. Do not edit `src/game/`, `src/render/`, `src/audio/`, or `src/ui/`.
 **Read-only contracts:** `src/input/events.ts`, `src/config/spells.ts`, `src/config/constants.ts`.
@@ -78,7 +78,7 @@
 
 ---
 
-- [ ] 2. Head yaw module + property tests
+- [x] 2. Head yaw module + property tests
 
   Pure helper module. No MediaPipe import — only the matrix data type. Building it here means the adapter in Task 3 can call it directly with no stub.
 
@@ -117,7 +117,7 @@
 
 ---
 
-- [ ] 3. MediaPipe adapter
+- [x] 3. MediaPipe adapter
 
   Thin adapter: owns the camera, the FaceLandmarker instance, and all `eventBus.emit()` calls for vision events. Delegates all classification to `blinkReducer` and `headYaw`, which are already built.
 
@@ -157,37 +157,64 @@
 
 ---
 
-- [ ] 4. Calibration
+- [x] 4. Calibration
 
-  Orchestrates the ~5 s measurement routine and emits `CALIBRATION_DONE` with derived thresholds.
+  Orchestrates a ~6 s measurement routine (prompt: hold open → blink 3×) and emits `CALIBRATION_DONE` with derived thresholds.
 
-  **Files to create:**
+  **Files created:**
   - `src/input/calibration/calibration.ts`
+  - `tests/calibration.test.ts`
 
   **Implementation — `src/input/calibration/calibration.ts`**
 
   Exports:
   ```typescript
+  export type CalibrationPhase = 'OPEN_EYES' | 'BLINK_NOW' | 'DONE';
+  export interface ThresholdResult {
+    blinkThreshold: number;
+    noiseFloor: number;
+    openThreshold: number;
+    usedDefaults: boolean;
+  }
+  export function getCalibrationPhase(): CalibrationPhase;
   export async function startCalibration(): Promise<void>;
   export function onCalibrationSample(score: number): void; // called by visionAdapter each frame
+  export function computeThresholds(openScores: number[], closedPeaks: number[]): ThresholdResult;
   ```
 
   Protocol:
-  - Phase 1 (0–2 s): collect open-eye scores via `onCalibrationSample`; compute `openMean`.
-  - Phase 2 (2–4 s): detect provisional closures using `score >= DEFAULT_CLOSE_THRESHOLD` (imported from `blinkReducer.ts`, not a literal); collect peak scores per closure; compute `closedMean`.
-  - Phase 3 (4–5 s): compute thresholds:
+  - Phase 1 `OPEN_EYES` (0–2 s): collect open-eye scores via `onCalibrationSample`; compute `openMean`.
+  - Phase 2 `BLINK_NOW` (2–5 s): player prompted to blink slowly 3 times; detect provisional closures using `score >= DEFAULT_CLOSE_THRESHOLD` (imported from `blinkReducer.ts`, not a literal); collect peak score per closure; compute `closedMean`.
+  - Phase 3 `DONE` (fires at 5 s): call `computeThresholds`, then `visionAdapter.setThresholds`, then emit `CALIBRATION_DONE`.
+  - `computeThresholds` formula:
     - `blinkThreshold = (openMean + closedMean) / 2`
     - `noiseFloor = openMean`
     - `openThreshold = noiseFloor + (blinkThreshold - noiseFloor) * 0.4`
-  - Call `visionAdapter.setThresholds(blinkThreshold, openThreshold)`.
-  - Emit `CALIBRATION_DONE { blinkThreshold, noiseFloor }` on `eventBus`.
-  - If fewer than 10 open readings or fewer than 5 closed readings: fall back to `DEFAULT_CLOSE_THRESHOLD` and `DEFAULT_OPEN_THRESHOLD` imported from `blinkReducer.ts`. Do not define or hard-code these values in `calibration.ts`.
+  - If fewer than 10 open readings **or** fewer than 3 closure peaks **or** `closedMean - openMean < MIN_CALIBRATION_SEPARATION` (0.15, defined in `calibration.ts`): `computeThresholds` returns `DEFAULT_CLOSE_THRESHOLD` / `DEFAULT_OPEN_THRESHOLD` imported from `blinkReducer.ts`. No literals defined in `calibration.ts`.
+  - `getCalibrationPhase()` returns the current phase label so the World lane calibration screen can show the right prompt.
+
+  **Tests — `tests/calibration.test.ts`**
+
+  Unit tests:
+  - Normal data (20 open @ 0.1, 5 peaks @ 0.9): `usedDefaults === false`, `blinkThreshold ≈ 0.5`, `noiseFloor ≈ 0.1`, `openThreshold ≈ 0.26`, `openThreshold < blinkThreshold`.
+  - Fewer than 10 open scores → `usedDefaults === true`, values equal the imported defaults.
+  - Fewer than 3 closure peaks → `usedDefaults === true`.
+  - Empty arrays → `usedDefaults === true`.
+
+  Property-based tests (fast-check, **full `[0, 1]` range** for both inputs — separation guard makes properties unconditional):
+  - `openThreshold < blinkThreshold` for any input, no `usedDefaults` guard.
+  - Both thresholds stay within `[0, 1]` for any input, no `usedDefaults` guard.
+  - `blinkThreshold` lies between `openMean` and `closedMean` when `usedDefaults` is false.
+
+  Additional fallback unit tests:
+  - Insufficient separation (e.g. opens @ 0.48, peaks @ 0.53) → `usedDefaults === true`.
+  - Sufficient separation (opens @ 0.2, peaks @ 0.4, separation = 0.2) → `usedDefaults === false`.
 
   **Completion check:** `npm run typecheck && npm test` both pass.
 
 ---
 
-- [ ] 5. Dev recorder
+- [x] 5. Dev recorder
 
   Tree-shaken buffer that saves raw `(timestamp, score)` streams to `tests/recordings/` for offline replay tests.
 

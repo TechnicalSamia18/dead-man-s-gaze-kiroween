@@ -60,11 +60,21 @@
 - [✓] Senses setup: MCP config, product + two-lane boundaries steering,
   vision brief, face model, Kiro log (PR from a/senses-setup)
 - [✓] Steering fix: fileMatchPattern list syntax
-- [ ] vision-input spec (requirements, design, tasks)
-- [ ] Blink detector + property tests
-- [ ] Calibration
-- [ ] Head yaw
-- [ ] Blink recorder + replay tests + Kiro hook
+- [✓] vision-input spec (requirements, design, tasks)
+- [✓] Blink detector + property tests (`src/input/vision/blinkReducer.ts`, `tests/blinkReducer.test.ts`)
+- [✓] Calibration
+- [✓] Head yaw (`src/input/vision/headYaw.ts`, `tests/headYaw.test.ts`)
+- [✓] MediaPipe adapter (`src/input/vision/visionAdapter.ts`) — Task 3 complete
+  - Loads FaceLandmarker from `/models/face_landmarker.task`, GPU delegate + CPU fallback
+  - Opens getUserMedia stream, hidden video element
+  - Detection loop ≤30 Hz via setTimeout+rAF yield pattern
+  - Blink score = avg(eyeBlinkLeft, eyeBlinkRight) → blinkReducer → eventBus
+  - Head yaw pipeline: extractYaw → smoothYaw → clamp → HEAD_YAW event
+  - No-face timeout: SENSOR_LOST after 3 s continuous absence, resets on return
+  - setThresholds() replaces live BlinkState via makeInitialState()
+  - `npm run typecheck` → ✅  `npm test` → ✅ (35 tests passing)
+- [~] Blink recorder + replay tests + Kiro hook (recorder and hook done; replay tests not yet)
+- [ ] Wire startVision() into main.ts (shared file, waiting on Samia)
 - [ ] voice-input spec (Web Speech API)
 - [ ] Spell recognition + volume + property tests
 - [ ] Integration with the World lane

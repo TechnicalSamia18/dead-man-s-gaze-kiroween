@@ -32,6 +32,44 @@ steering, MCP, property-based testing, powers.
 - What happened: Generated the vision-input spec from docs/spec-briefs/vision-input.md.
   Before approving, asked Kiro for three changes: move the HEAD_YAW test to the task
   that implements it, add default thresholds for before calibration, and require two
-  BLINKs before a DOUBLE_BLINK.
+  BLINKs before a DOUBLE_BLINK. Also asked Kiro to reformat tasks.md into checkbox
+  tasks so Start task buttons appear, to reorder head yaw before the adapter, and to
+  raise the no-face SENSOR_LOST timeout from 1 s to 3 s.
 - Screenshots: screenshots/2026-11-30-vision-requirements.png, -design.png, -tasks.png
 - Lesson: reviewing the spec caught gaps that would have become bugs later.
+
+## 2026-11-30 (Task 1)
+- Feature used: spec tasks + property-based testing
+- What happened: Kiro implemented the pure blink reducer from Task 1. 14 tests pass:
+  7 unit tests on threshold boundaries and 5 fast-check properties (no BLINK without a
+  close, no events for sub-60 ms closures, BLINK and LONG_CLOSE mutually exclusive,
+  LONG_CLOSE true/false always paired, DOUBLE_BLINK always after two BLINKs in window).
+  Kiro also fixed tsconfig rootDir so tests/ type-checks.
+- Lesson: properties cover random blink sequences that hand-written tests wouldn't.
+
+## 2026-11-30 (Task 2)
+- Head yaw module: extractYaw, clamp, smoothYaw. 8 tests including a fast-check
+  property that clamp stays in range for every finite number. 22 tests total.
+
+## 2026-11-30 (Task 4 + PBT finding)
+- Calibration: computeThresholds extracted as a pure function, 11 tests (3 fast-check
+  properties). Fixed Phase 2 to ask for 3 slow blinks over 3 s (was 5 in 2 s,
+  which almost always fell back to defaults).
+- PBT finding: the property "openThreshold < blinkThreshold" failed when open and
+  closed means were nearly equal; the thresholds collapsed and hysteresis vanished.
+  This happens in real use (glasses glare, dim light). Added a minimum-separation
+  fallback so the property now holds for all inputs. No unit test would have found it.
+- The fallback uses MIN_CALIBRATION_SEPARATION = 0.15; the property now holds for every
+  input in [0, 1].
+
+## 2026-11-30 (hook + Task 3)
+- Agent hook "Run tests on Senses changes": on save of src/input/** or tests/**, runs
+  npm test as a shell command, so no credits are spent per run. Verified it fired on
+  save (run at 18:37:41).
+- Task 3: MediaPipe adapter (visionAdapter.ts). Reads blendshapes by name, throttles
+  detection to 30/s inside requestAnimationFrame. After review, asked Kiro to add an
+  explicit GPU-to-CPU fallback.
+
+## 2026-11-30 (Task 5)
+- Dev recorder behind VITE_RECORD_SESSION=1; npm run build confirmed it's excluded from
+  the production bundle. 35 tests passing in total.
