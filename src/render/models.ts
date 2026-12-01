@@ -26,6 +26,11 @@ interface ModelSpec {
   readonly yaw?: number;
   /** Darken albedo (0–1) so clean stock textures read as old, wet, moss-dark stone. */
   readonly grime?: number;
+  /**
+   * Animation clips to loop (substring match on clip name). Omit to play none.
+   * Some models ship clips that walk the root away — those must be left out.
+   */
+  readonly loop?: readonly string[];
 }
 
 const BASE = '/assets/models/';
@@ -33,8 +38,15 @@ const BASE = '/assets/models/';
 // If a creature turns up facing away from the player, set its yaw to Math.PI.
 const SPECS: Record<ModelKey, ModelSpec> = {
   golem: { url: `${BASE}gravestone_golem.glb`, height: 2.3 },
-  stalker: { url: `${BASE}shadow_stalker.glb`, height: 2.4 },
-  spider: { url: `${BASE}monster_spider.glb`, height: 1.3 },
+  // Modelled facing +X: a quarter turn puts its head toward the player.
+  stalker: { url: `${BASE}shadow_stalker.glb`, height: 2.4, yaw: -Math.PI / 2 },
+  // Two rigs in one file: spider legs (Armature.001) + humanoid body (Armature.006).
+  // The third clip (Armature|mixamo) walks the model off into the distance.
+  spider: {
+    url: `${BASE}monster_spider.glb`,
+    height: 1.3,
+    loop: ['Armature.001Action', 'Armature.006'],
+  },
   ghost: { url: `${BASE}ghost.glb`, height: 2.1 },
   warden: { url: `${BASE}gravekeeper.glb`, height: 2.6 },
   chapel: { url: `${BASE}chapel_ruin.glb`, height: 13 },
@@ -100,6 +112,13 @@ export function cloneModel(key: ModelKey): THREE.Object3D | null {
 
 export function modelAnimations(key: ModelKey): readonly THREE.AnimationClip[] {
   return _loaded.get(key)?.animations ?? [];
+}
+
+/** The clips this model should loop in-game (see ModelSpec.loop). */
+export function loopClips(key: ModelKey): THREE.AnimationClip[] {
+  const wanted = SPECS[key].loop;
+  if (wanted === undefined) return [];
+  return modelAnimations(key).filter((c) => wanted.some((w) => c.name.includes(w)));
 }
 
 /** Names of the props inside a kit (its top-level nodes). */

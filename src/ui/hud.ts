@@ -28,6 +28,7 @@ interface Hud {
   fearFill: HTMLElement;
   fuelFill: HTMLElement;
   caption: HTMLElement;
+  heard: HTMLElement;
   boss: HTMLElement;
   bossRing: SVGCircleElement;
   bossSecs: HTMLElement;
@@ -85,6 +86,7 @@ export function initHud(root: HTMLElement): () => void {
     </div>
 
     <div class="hud-caption" role="status" aria-live="polite"></div>
+    <div class="hud-heard" aria-live="polite"></div>
 
     <div class="hud-boss" aria-live="polite">
       <svg viewBox="0 0 84 84">
@@ -106,6 +108,7 @@ export function initHud(root: HTMLElement): () => void {
     fearFill: query(root, '.hud-fear-fill'),
     fuelFill: query(root, '.hud-fuel-fill'),
     caption: query(root, '.hud-caption'),
+    heard: query(root, '.hud-heard'),
     boss: query(root, '.hud-boss'),
     bossRing: queryRing(root),
     bossSecs: query(root, '.hud-boss-secs'),
@@ -267,4 +270,23 @@ function queryRing(root: HTMLElement): SVGCircleElement {
   const el = root.querySelector<SVGCircleElement>('.hud-boss-ring');
   if (el === null) throw new Error('HUD element missing: .hud-boss-ring');
   return el;
+}
+
+let _heardTimer = 0;
+
+/**
+ * Show what the microphone heard, so the player knows their voice is reaching
+ * the game. Interim words appear faint; a final phrase that matched no spell
+ * lingers a moment longer.
+ */
+export function showHeard(transcript: string, isFinal: boolean, matched: boolean): void {
+  if (_hud === null) return;
+  const el = _hud.heard;
+  const words = transcript.trim();
+  if (words === '') return;
+  el.textContent = isFinal && !matched ? `“${words}” — nothing stirs` : `“${words}”`;
+  el.classList.toggle('final', isFinal);
+  el.classList.add('show');
+  window.clearTimeout(_heardTimer);
+  _heardTimer = window.setTimeout(() => el.classList.remove('show'), isFinal ? 2600 : 1600);
 }

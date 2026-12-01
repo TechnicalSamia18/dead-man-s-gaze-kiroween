@@ -21,6 +21,7 @@ import {
   HEAD_YAW_MIN_RAD,
   HEAD_YAW_MAX_RAD,
   GAZE_CONE_HALF_ANGLE_RAD,
+  SHOUT_RMS_THRESHOLD,
 } from '../config/constants';
 import { applyGhoulEvent, applySilence, spawnWave, tickGhouls } from './ghoulAI';
 import { updateFear } from './fearSystem';
@@ -259,7 +260,8 @@ function handleSpell(
   // Still on cooldown — the words come out but nothing answers.
   if (timestamp < state.spellCooldownUntil) return fizzle(state, 'COOLDOWN', timestamp);
 
-  const isShouting = volume > 0.6;
+  // Strictly above: the keyboard whisper is sent at exactly 0.3.
+  const isShouting = volume > SHOUT_RMS_THRESHOLD;
   let next: GameState = { ...state, spellCooldownUntil: timestamp + SPELL_COOLDOWN_MS };
 
   // Apply shout fear spike regardless of which spell

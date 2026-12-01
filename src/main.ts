@@ -9,11 +9,14 @@ import { initKeyboardFallback } from './input/keyboardFallback';
 import { initialState, applyEvent, tickState } from './game/stateMachine';
 import type { GameState } from './game/stateMachine';
 import { initScene, renderFrame } from './render/graveyardScene';
-import { initHud, updateHud } from './ui/hud';
+import { initHud, updateHud, showHeard } from './ui/hud';
+import { setTranscriptListener } from './input/voice/speechAdapter';
 import { initMenus, updateMenus } from './ui/menus';
 import { updateStateSounds } from './audio/stateSounds';
 import { spawnWave } from './game/ghoulAI';
 import { enterBoss } from './game/bossFight';
+import { posterState, posterCamera, showPosterTitle } from './dev/poster';
+import { updateLineup, lineupState } from './dev/lineup';
 import { initTitleScreen } from './ui/titleScreen';
 import { isIntroDone, skipIntro } from './render/intro';
 import { runCalibration } from './ui/calibrationScreen';
@@ -51,6 +54,10 @@ function main(): void {
   };
   eventBus.on('SENSOR_LOST', onSensorLost);
   /** Must run inside a click/key press: the mic (and audio) only start from one. */
+  // Show what the mic hears, so a spoken word never vanishes silently.
+  setTranscriptListener((heard) => {
+    if (!heard.alreadyCast) showHeard(heard.transcript, heard.isFinal, heard.match !== null);
+  });
   const startSenses = (): void => {
     if (visionReady !== null) return;
     void startVoice();
@@ -64,7 +71,15 @@ function main(): void {
   // Dev only: ?skip (or ?wave=N) jumps straight in; senses start on the first key/click.
   const params = new URLSearchParams(location.search);
   const devSkip =
-    import.meta.env.DEV && (params.has('skip') || params.has('wave') || params.has('boss'));
+    import.meta.env.DEV &&
+    (params.has('skip') ||
+      params.has('wave') ||
+      params.has('boss') ||
+      params.has('poster') ||
+      params.has('lineup'));
+  const poster = import.meta.env.DEV && params.has('poster');
+  const lineup = import.meta.env.DEV && params.has('lineup');
+  if (poster) showPosterTitle();
   const cleanupTitle = devSkip ? (): void => {} : initTitleScreen(hudRoot, startSenses);
   if (devSkip) {
     skipIntro();
@@ -109,6 +124,8 @@ function main(): void {
     state = tickState(state, delta, Date.now());
 
     // Render
+    if (poster) posterCamera();
+    if (lineup) updateLineup();
     renderFrame(state);
     updateHud(state);
     updateMenus(state);
@@ -134,6 +151,9 @@ function main(): void {
         }
         // Dev only: ?boss starts at the Warden's staring contest.
         if (params.has('boss')) state = enterBoss({ ...state, wardsSealed: 5 }, Date.now());
+        // Dev only: ?poster stages the key-art shot.
+        if (poster) state = posterState(state);
+        if (lineup) state = lineupState(state);
       } else {
         // Give the camera a few seconds to come up (it was asked for at the title).
         const ready = visionReady ?? Promise.resolve(false);
@@ -165,6 +185,7 @@ function main(): void {
       eventBus.off('CALIBRATION_DONE', handleEvent);
       eventBus.off('SENSOR_LOST', handleEvent);
       eventBus.off('SENSOR_LOST', onSensorLost);
+      setTranscriptListener(null);
       stopVision();
       stopVoice();
     });
