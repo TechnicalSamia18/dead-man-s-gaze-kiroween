@@ -11,6 +11,8 @@ import type { EventType, GameEvent } from './events';
 import { getLatestBlinkScore, startVision } from './vision/visionAdapter';
 import { getCalibrationPhase, getLastCalibrationResult, startCalibration } from './calibration/calibration';
 import { startVoice } from './voice/voiceController';
+import { setTranscriptListener } from './voice/speechAdapter';
+import type { HeardTranscript } from './voice/speechAdapter';
 
 /** Max log lines kept in the DOM; HEAD_YAW (~30/s) and VOLUME (10/s) are chatty. */
 const MAX_LOG_ENTRIES = 500;
@@ -47,6 +49,7 @@ const sensorSummary = el('sensor-summary');
 const sensorList = el('sensor-lost');
 const hideVolume = el<HTMLInputElement>('hide-volume');
 const hideYaw = el<HTMLInputElement>('hide-yaw');
+const lastHeardEl = el('last-heard');
 
 const counts = new Map<EventType, number>(EVENT_TYPES.map((t) => [t, 0]));
 let sensorLostTotal = 0;
@@ -202,6 +205,19 @@ calibrateBtn.addEventListener('click', () => {
       calibrateBtn.disabled = false;
     });
 });
+
+/** "Last heard": every recognition result (interim and final) and its match, for tuning KNOWN_VARIANTS. */
+function showHeard(heard: HeardTranscript): void {
+  const kind = heard.isFinal ? 'final' : 'interim';
+  let outcome: string;
+  if (heard.alreadyCast) outcome = 'already cast for this result';
+  else if (heard.match !== null) outcome = `${heard.match.spellId} (${heard.match.confidence.toFixed(2)})`;
+  else outcome = 'no match';
+  lastHeardEl.textContent = `"${heard.transcript.trim()}" (${kind}) → ${outcome}`;
+  lastHeardEl.dataset['match'] = heard.match !== null || heard.alreadyCast ? 'yes' : 'no';
+  if (heard.isFinal) console.info(`[voice] heard "${heard.transcript.trim()}" → ${outcome}`);
+}
+setTranscriptListener(showHeard);
 
 // Clears the log and counts only; the Sensor status panel is kept on purpose.
 clearBtn.addEventListener('click', () => {

@@ -125,3 +125,9 @@ steering, MCP, property-based testing, powers.
   counted closures using the default 0.5 threshold, so a player whose blinks peak
   ~0.51 got only 2 of 3 peaks and fell back to defaults. Calibration now detects
   closures relative to the player's own open baseline.
+
+## 2026-12-01 (calibration confirmed live)
+- Live run after the baseline-relative fix: calibrated blinkThreshold 0.249 from 45
+  open samples and 3 peaks, and blinks fire reliably afterwards with no false
+  triggers. This closes the calibration investigation: the import cycle stopped
+  samples arriving, then detecting closures with the default 0.5 missed low blinks.
