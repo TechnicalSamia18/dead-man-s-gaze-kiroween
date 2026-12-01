@@ -47,13 +47,34 @@ let currentClosurePeak: number | null = null;
 /** Phase 2: peak score of each completed closure. */
 const closurePeaks: number[] = [];
 
+/** Diagnostics from the last finished calibration; null until one has finished. */
+let lastResult: CalibrationResult | null = null;
+
 // ── Pure threshold computation ────────────────────────────────────────────────
+
+/** Which fallback condition fired, if any. */
+export type CalibrationFallback =
+  | 'too-few-open-samples'
+  | 'too-few-closure-peaks'
+  | 'insufficient-separation';
 
 export interface ThresholdResult {
   blinkThreshold: number;
   noiseFloor: number;
   openThreshold: number;
   usedDefaults: boolean;
+  /** null when calibrated thresholds were used. */
+  fallback: CalibrationFallback | null;
+}
+
+/** Diagnostics for the most recent calibration (not part of the event contract). */
+export interface CalibrationResult extends ThresholdResult {
+  openSampleCount: number;
+  closurePeakCount: number;
+  /** Mean open-eye score; NaN if no open samples were collected. */
+  openMean: number;
+  /** Mean closure peak; NaN if no closures were detected. */
+  closedMean: number;
 }
 
 /**
@@ -65,33 +86,32 @@ export function computeThresholds(
   openScoresSample: number[],
   closedPeaksSample: number[],
 ): ThresholdResult {
-  if (openScoresSample.length < MIN_OPEN_SAMPLES || closedPeaksSample.length < MIN_CLOSED_PEAKS) {
-    return {
-      blinkThreshold: DEFAULT_CLOSE_THRESHOLD,
-      noiseFloor: DEFAULT_OPEN_THRESHOLD,
-      openThreshold: DEFAULT_OPEN_THRESHOLD,
-      usedDefaults: true,
-    };
-  }
+  if (openScoresSample.length < MIN_OPEN_SAMPLES) return defaults('too-few-open-samples');
+  if (closedPeaksSample.length < MIN_CLOSED_PEAKS) return defaults('too-few-closure-peaks');
 
   const openMean = mean(openScoresSample);
   const closedMean = mean(closedPeaksSample);
 
   if (closedMean - openMean < MIN_CALIBRATION_SEPARATION) {
     // Insufficient signal separation — fall back to defaults
-    return {
-      blinkThreshold: DEFAULT_CLOSE_THRESHOLD,
-      noiseFloor: DEFAULT_OPEN_THRESHOLD,
-      openThreshold: DEFAULT_OPEN_THRESHOLD,
-      usedDefaults: true,
-    };
+    return defaults('insufficient-separation');
   }
 
   const blinkThreshold = (openMean + closedMean) / 2;
   const noiseFloor = openMean;
   const openThreshold = noiseFloor + (blinkThreshold - noiseFloor) * 0.4;
 
-  return { blinkThreshold, noiseFloor, openThreshold, usedDefaults: false };
+  return { blinkThreshold, noiseFloor, openThreshold, usedDefaults: false, fallback: null };
+}
+
+function defaults(fallback: CalibrationFallback): ThresholdResult {
+  return {
+    blinkThreshold: DEFAULT_CLOSE_THRESHOLD,
+    noiseFloor: DEFAULT_OPEN_THRESHOLD,
+    openThreshold: DEFAULT_OPEN_THRESHOLD,
+    usedDefaults: true,
+    fallback,
+  };
 }
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -117,6 +137,14 @@ function finishCalibration(): void {
   currentPhase = 'DONE';
 
   const result = computeThresholds(openScores, closurePeaks);
+  lastResult = {
+    ...result,
+    openSampleCount: openScores.length,
+    closurePeakCount: closurePeaks.length,
+    openMean: openScores.length > 0 ? mean(openScores) : NaN,
+    closedMean: closurePeaks.length > 0 ? mean(closurePeaks) : NaN,
+  };
+  console.info('[calibration] result', lastResult);
   setThresholds(result.blinkThreshold, result.openThreshold);
   eventBus.emit({ type: 'CALIBRATION_DONE', blinkThreshold: result.blinkThreshold, noiseFloor: result.noiseFloor });
 }
@@ -129,6 +157,15 @@ function finishCalibration(): void {
  */
 export function getCalibrationPhase(): CalibrationPhase {
   return currentPhase;
+}
+
+/**
+ * Diagnostics for the most recent finished calibration: sample counts, means and
+ * which fallback condition fired (if any). null until a calibration has finished.
+ * Does not change the CALIBRATION_DONE event contract.
+ */
+export function getLastCalibrationResult(): CalibrationResult | null {
+  return lastResult;
 }
 
 /** The running calibration, so a second call can wait on it instead of resolving early. */
