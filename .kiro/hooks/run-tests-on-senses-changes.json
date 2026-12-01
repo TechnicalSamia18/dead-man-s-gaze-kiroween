@@ -1,0 +1,16 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "Run tests on Senses changes",
+      "trigger": "PostFileSave",
+      "action": {
+        "type": "command",
+        "command": "npm test"
+      },
+      "description": "Runs the test suite whenever a vision, voice or calibration file or a test is saved, so blink logic regressions show up immediately.",
+      "matcher": "(src[\\\\/]input|tests)[\\\\/].*\\.ts$",
+      "enabled": true
+    }
+  ]
+}

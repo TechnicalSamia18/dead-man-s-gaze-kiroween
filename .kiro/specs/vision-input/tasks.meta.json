@@ -1,0 +1,65 @@
+{
+  "pbtResults": {},
+  "executionHistory": {
+    "1. Pure blink reducer + property tests": [
+      {
+        "executionId": "f649e4d1-679f-477f-85e1-4ec0a9fc2c96",
+        "chatSessionId": "sess_a71f7025-c023-4965-b30e-4f8aba62eb7c",
+        "timestamp": 1796043979693
+      },
+      {
+        "executionId": "f649e4d1-679f-477f-85e1-4ec0a9fc2c96",
+        "chatSessionId": "sess_a71f7025-c023-4965-b30e-4f8aba62eb7c",
+        "timestamp": 1796044189892
+      }
+    ],
+    "2. Head yaw module + property tests": [
+      {
+        "executionId": "04d0fc65-9c62-4b3c-89ac-f5c64f2139d7",
+        "chatSessionId": "sess_62f8ac37-80bd-41a3-b00b-b1424aa06211",
+        "timestamp": 1796044416530
+      },
+      {
+        "executionId": "04d0fc65-9c62-4b3c-89ac-f5c64f2139d7",
+        "chatSessionId": "sess_62f8ac37-80bd-41a3-b00b-b1424aa06211",
+        "timestamp": 1796044522771
+      }
+    ],
+    "3. MediaPipe adapter": [
+      {
+        "executionId": "4802496a-2b5f-4d5c-a989-16b4af4753b5",
+        "chatSessionId": "sess_bbe998de-2a10-4c48-b3be-28b500c24dbe",
+        "timestamp": 1796045202277
+      },
+      {
+        "executionId": "4802496a-2b5f-4d5c-a989-16b4af4753b5",
+        "chatSessionId": "sess_bbe998de-2a10-4c48-b3be-28b500c24dbe",
+        "timestamp": 1796045544026
+      }
+    ],
+    "4. Calibration": [
+      {
+        "executionId": "083fe3e0-98d7-4091-a9a9-7882a0a52597",
+        "chatSessionId": "sess_d06be6ea-e079-4091-b84a-4b3e97259631",
+        "timestamp": 1796046224369
+      },
+      {
+        "executionId": "083fe3e0-98d7-4091-a9a9-7882a0a52597",
+        "chatSessionId": "sess_d06be6ea-e079-4091-b84a-4b3e97259631",
+        "timestamp": 1796046297801
+      }
+    ],
+    "5. Dev recorder": [
+      {
+        "executionId": "101b60ce-54f5-4f9a-a000-437ddc909f5e",
+        "chatSessionId": "sess_502ab3bf-3859-473c-a9cc-39cf2f33fdfd",
+        "timestamp": 1796046861854
+      },
+      {
+        "executionId": "101b60ce-54f5-4f9a-a000-437ddc909f5e",
+        "chatSessionId": "sess_502ab3bf-3859-473c-a9cc-39cf2f33fdfd",
+        "timestamp": 1796047211654
+      }
+    ]
+  }
+}

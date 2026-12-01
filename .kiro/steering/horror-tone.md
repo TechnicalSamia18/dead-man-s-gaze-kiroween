@@ -1,6 +1,6 @@
 ---
 inclusion: fileMatch
-fileMatchPattern: "src/render/**,src/ui/**,src/audio/**"
+fileMatchPattern: ["src/render/**", "src/ui/**", "src/audio/**"]
 ---
 
 # Horror Tone & Visual Standards

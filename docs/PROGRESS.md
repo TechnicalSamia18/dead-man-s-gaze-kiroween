@@ -77,3 +77,38 @@
 - `CALIBRATION_DONE` with `{ blinkThreshold, noiseFloor }` is what gates the transition from calibration screen to gameplay.
 - `SENSOR_LOST` will auto-fall-back to keyboard — handled in `src/ui/calibrationScreen.ts` (Stage 3).
 - Do NOT alter `src/input/events.ts` or `src/config/spells.ts` without messaging first.
+
+---
+
+## Senses lane (Abdullah)
+- [✓] Senses setup: MCP config, product + two-lane boundaries steering,
+  vision brief, face model, Kiro log (PR from a/senses-setup)
+- [✓] Steering fix: fileMatchPattern list syntax
+- [✓] vision-input spec (requirements, design, tasks)
+- [✓] Blink detector + property tests (`src/input/vision/blinkReducer.ts`, `tests/blinkReducer.test.ts`)
+- [✓] Calibration
+- [✓] Head yaw (`src/input/vision/headYaw.ts`, `tests/headYaw.test.ts`)
+- [✓] MediaPipe adapter (`src/input/vision/visionAdapter.ts`) — Task 3 complete
+  - Loads FaceLandmarker from `/models/face_landmarker.task`, GPU delegate + CPU fallback
+  - Opens getUserMedia stream, hidden video element
+  - Detection loop ≤30 Hz via setTimeout+rAF yield pattern
+  - Blink score = avg(eyeBlinkLeft, eyeBlinkRight) → blinkReducer → eventBus
+  - Head yaw pipeline: extractYaw → smoothYaw → clamp → HEAD_YAW event
+  - No-face timeout: SENSOR_LOST after 3 s continuous absence, resets on return
+  - setThresholds() replaces live BlinkState via makeInitialState()
+  - `npm run typecheck` → ✅  `npm test` → ✅ (35 tests passing)
+- [~] Blink recorder + replay tests + Kiro hook (recorder and hook done; replay tests not yet)
+- [ ] Wire startVision() into main.ts (shared file, waiting on Samia)
+- [✓] voice-input spec (requirements, design, tasks)
+- [✓] Spell matcher (`src/input/voice/spellMatcher.ts`, `tests/spellMatcher.test.ts`)
+  - `matchSpell(transcript)` — pure function, no browser APIs
+  - Pipeline: normalise → known phonetic variants → filler strip → score (exact + Levenshtein) → best match > 0.75
+  - Known variants map: begun→begone, ignight→ignite, silent→silence, reveil→reveal, wrest→rest
+  - Adjacent-pair concatenation handles 'be gone' → 'begone'
+  - 28 tests: 21 unit + 3 property-based (Properties 1–3 of Requirements 6.1–6.3)
+  - `npm run typecheck` → ✅ `npm test` → ✅ (63 tests total passing)
+- [✓] Volume classifier + property tests
+- [✓] Web Speech adapter
+- [✓] Mic volume adapter
+- [✓] Voice controller lifecycle
+- [ ] Integration with the World lane

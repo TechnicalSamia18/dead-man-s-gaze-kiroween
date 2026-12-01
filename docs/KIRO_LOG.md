@@ -1,0 +1,120 @@
+# Kiro log
+
+Evidence for the write-up. Add an entry every session. Save screenshots in docs/screenshots/.
+
+Write-up sections to cover: surfaces (IDE/CLI/Web/Crew), custom agents, hooks, specs vs vibe coding,
+steering, MCP, property-based testing, powers.
+
+## 2026-11-27
+- Surface: Kiro IDE
+- Feature used: steering (product, tech, structure, event-contract, horror-tone, performance)
+- What happened: added six workspace steering files. Four load always; horror-tone and
+  performance load only for matching files (fileMatch) to save context. event-contract.md pulls
+  in src/input/events.ts and src/config/spells.ts via `#[[file:]]`. Kiro only detected the
+  steering files and MCP servers after a window reload.
+- Screenshot: ![Steering files and MCP servers in Kiro](screenshots/2026-11-27-steering-mcp.png)
+- What it changed / lesson: referencing the contract files from steering should stop Kiro
+  inventing event types; verify in Phase 1.
+
+## 2026-11-30
+- Surface: Kiro IDE
+- Feature used: steering
+- What happened: Moved to the team repo. Two steering files (horror-tone,
+  performance) showed "1 problem" in the Kiro panel because fileMatchPattern
+  was a comma-separated string, so Kiro wasn't loading them. Switched to list
+  syntax. Rewrote boundaries.md for two lanes, since the original told Kiro
+  the vision and voice folders were off-limits.
+- Lesson: check the steering panel for warnings; a broken steering file fails
+  silently and Kiro just works without that guidance.
+
+## 2026-11-30 (spec)
+- Feature used: spec-driven development
+- What happened: Generated the vision-input spec from docs/spec-briefs/vision-input.md.
+  Before approving, asked Kiro for three changes: move the HEAD_YAW test to the task
+  that implements it, add default thresholds for before calibration, and require two
+  BLINKs before a DOUBLE_BLINK. Also asked Kiro to reformat tasks.md into checkbox
+  tasks so Start task buttons appear, to reorder head yaw before the adapter, and to
+  raise the no-face SENSOR_LOST timeout from 1 s to 3 s.
+- Screenshots: screenshots/2026-11-30-vision-requirements.png, -design.png, -tasks.png
+- Lesson: reviewing the spec caught gaps that would have become bugs later.
+
+## 2026-11-30 (Task 1)
+- Feature used: spec tasks + property-based testing
+- What happened: Kiro implemented the pure blink reducer from Task 1. 14 tests pass:
+  7 unit tests on threshold boundaries and 5 fast-check properties (no BLINK without a
+  close, no events for sub-60 ms closures, BLINK and LONG_CLOSE mutually exclusive,
+  LONG_CLOSE true/false always paired, DOUBLE_BLINK always after two BLINKs in window).
+  Kiro also fixed tsconfig rootDir so tests/ type-checks.
+- Lesson: properties cover random blink sequences that hand-written tests wouldn't.
+
+## 2026-11-30 (Task 2)
+- Head yaw module: extractYaw, clamp, smoothYaw. 8 tests including a fast-check
+  property that clamp stays in range for every finite number. 22 tests total.
+
+## 2026-11-30 (Task 4 + PBT finding)
+- Calibration: computeThresholds extracted as a pure function, 11 tests (3 fast-check
+  properties). Fixed Phase 2 to ask for 3 slow blinks over 3 s (was 5 in 2 s,
+  which almost always fell back to defaults).
+- PBT finding: the property "openThreshold < blinkThreshold" failed when open and
+  closed means were nearly equal; the thresholds collapsed and hysteresis vanished.
+  This happens in real use (glasses glare, dim light). Added a minimum-separation
+  fallback so the property now holds for all inputs. No unit test would have found it.
+- The fallback uses MIN_CALIBRATION_SEPARATION = 0.15; the property now holds for every
+  input in [0, 1].
+
+## 2026-11-30 (hook + Task 3)
+- Agent hook "Run tests on Senses changes": on save of src/input/** or tests/**, runs
+  npm test as a shell command, so no credits are spent per run. Verified it fired on
+  save (run at 18:37:41).
+- Task 3: MediaPipe adapter (visionAdapter.ts). Reads blendshapes by name, throttles
+  detection to 30/s inside requestAnimationFrame. After review, asked Kiro to add an
+  explicit GPU-to-CPU fallback.
+
+## 2026-11-30 (Task 5)
+- Dev recorder behind VITE_RECORD_SESSION=1; npm run build confirmed it's excluded from
+  the production bundle. 35 tests passing in total.
+
+## 2026-11-30 (voice spec)
+- Generated the voice-input spec from docs/spec-briefs/voice-input.md. Reviewed before
+  running any task and asked Kiro for seven changes, including:
+  - all tests were marked optional; made them required
+  - corrected a false claim that no audio is uploaded (Web Speech sends audio to the
+    browser vendor; only loudness is computed locally)
+  - interim speech results would have cast one spoken spell two or three times;
+    added once-per-result deduplication
+  - Soundex alone matched ordinary words ("rust" -> rest, "rival" -> reveal); now
+    also requires a Levenshtein score >= 0.5, with tests for those words
+  - NaN/Infinity audio samples sanitised so RMS always stays in [0, 1]
+- Lesson: reviewing the spec found bugs that tests alone wouldn't have, because
+  they were in the requirements themselves.
+
+## 2026-11-30 (voice tasks 2-5)
+- Kiro credits ran out after voice Task 1. Tasks 2-5 (volume classifier, speech adapter,
+  mic adapter, voice controller) were implemented with Claude Code, following Kiro's
+  tasks.md, requirements.md and design.md unchanged. The Kiro hook and the property
+  tests from the spec still guarded the work.
+- Claude Code found that Kiro's spec named a non-existent Web Audio method
+  (getTimeDomainData); corrected to getFloatTimeDomainData in code and spec.
+- PBT lesson: Property 5 as specified rarely generated NaN, so it passed 100 runs even
+  against code without NaN handling (it only failed at 10,000 runs, smallest case [NaN]).
+  Fixed by biasing the generator toward NaN/Infinity; the property now catches the bug
+  within 100 runs.
+
+## 2026-11-30 (sensors test page)
+- Built sensors.html, a standalone test page for the Senses lane. While building
+  it, found that onCalibrationSample() was never called, so calibration always
+  fell back to default thresholds. Unit and property tests didn't catch it because
+  the wiring between modules wasn't tested. Fixed in visionAdapter.ts.
+
+## 2026-11-30 (first live sensor test)
+- First real test on sensors.html with webcam and mic: BLINK, DOUBLE_BLINK,
+  LONG_CLOSE pairs, HEAD_YAW and SPELL_SPOKEN all worked.
+- Found in live testing (not catchable by unit tests): Chrome's 'no-speech'
+  error after silence was treated as a lost mic; a loud shout peaked at
+  rms ~0.46, below the 0.6 shout threshold, so shouting never registered
+  (asked Samia to lower it to 0.3); the calibration phase read DONE before
+  calibration ran; the browser had picked a phone camera over the laptop
+  webcam.
+- Found by review, not tests: after Chrome restarts recognition, result
+  numbering starts at 0 again, so the per-result dedupe set silently dropped every
+  spell after the first pause. Fixed by clearing it on each restart.
