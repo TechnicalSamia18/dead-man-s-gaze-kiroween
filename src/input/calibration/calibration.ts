@@ -4,7 +4,8 @@
  * Phases:
  *   IDLE                 Initial state; calibration has never run.
  *   OPEN_EYES  (0–2 s)   Player holds eyes open; collect open-eye scores.
- *   BLINK_NOW  (2–5 s)   Player blinks slowly 3×; collect closure peaks.
+ *   BLINK_NOW  (2–5 s)   Player blinks slowly 3×; collect closure peaks, detected
+ *                        relative to the player's own open baseline.
  *   DONE       (>5 s)    Thresholds computed, CALIBRATION_DONE emitted.
  *
  * Lane: Senses (src/input/calibration/)
@@ -23,7 +24,8 @@ const PHASE_2_END_MS = 5000; // 2–5 s: deliberate blinks (3 s window)
 
 // ── Minimum sample counts for valid calibration ───────────────────────────────
 const MIN_OPEN_SAMPLES = 10;
-const MIN_CLOSED_PEAKS = 3; // player asked to blink 3 times
+// The player is asked to blink 3 times; allow one to be missed.
+const MIN_CLOSED_PEAKS = 2;
 
 // ── Minimum signal separation to trust computed thresholds ───────────────────
 // If closedMean - openMean is below this value (glasses glare, dim light,
@@ -41,6 +43,14 @@ let currentPhase: CalibrationPhase = 'IDLE';
 
 /** Phase 1 raw scores collected during the open-eye window. */
 const openScores: number[] = [];
+
+/**
+ * Phase 2 closure level: openMean + MIN_CALIBRATION_SEPARATION, fixed on the first
+ * BLINK_NOW sample. null until then. Using the player's own baseline instead of
+ * DEFAULT_CLOSE_THRESHOLD (0.5) matters: blinks that peak around 0.5 barely
+ * crossed the default, so calibration missed them and fell back to that same default.
+ */
+let closureLevel: number | null = null;
 
 /** Phase 2: peak blink score currently in progress (null = eye is open). */
 let currentClosurePeak: number | null = null;
@@ -134,6 +144,7 @@ function resetState(): void {
   openScores.length = 0;
   closurePeaks.length = 0;
   currentClosurePeak = null;
+  closureLevel = null;
 }
 
 function finishCalibration(): void {
@@ -241,18 +252,22 @@ export function onCalibrationSample(score: number): void {
     // Phase 1 — collect open-eye scores
     openScores.push(score);
   } else if (elapsed < PHASE_2_END_MS) {
-    // Phase 2 — detect closures using the provisional threshold and track peaks
-    if (score >= DEFAULT_CLOSE_THRESHOLD) {
-      // Eye provisionally closed — extend peak for this closure
+    // Phase 2 — detect closures relative to the measured open baseline and track peaks.
+    // With no open samples there is no baseline; computeThresholds will fall back
+    // (too-few-open-samples) anyway, so the default is only a placeholder here.
+    if (closureLevel === null) {
+      closureLevel =
+        openScores.length > 0 ? mean(openScores) + MIN_CALIBRATION_SEPARATION : DEFAULT_CLOSE_THRESHOLD;
+    }
+    if (score > closureLevel) {
+      // Eye closed — start or extend this closure's peak
       if (currentClosurePeak === null || score > currentClosurePeak) {
         currentClosurePeak = score;
       }
-    } else {
-      // Eye provisionally open — close out any in-progress closure
-      if (currentClosurePeak !== null) {
-        closurePeaks.push(currentClosurePeak);
-        currentClosurePeak = null;
-      }
+    } else if (score < closureLevel && currentClosurePeak !== null) {
+      // Eye back below the closure level — record the finished closure's peak
+      closurePeaks.push(currentClosurePeak);
+      currentClosurePeak = null;
     }
   }
   // Phase 3 (elapsed >= PHASE_2_END_MS): no score collection; timer handles finalisation
