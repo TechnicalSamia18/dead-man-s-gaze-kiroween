@@ -38,11 +38,35 @@
 
 ---
 
-## 🔜 Next Up — Stage 2: Horror Visuals & Audio
+## ✅ Stage 2 — Horror Visuals & HUD (Nov 30)
 
-- [ ] `src/render/postprocessing.ts` — EffectComposer, Bloom, Vignette (fear-driven), NoiseEffect, ChromaticAberration (boss)
-- [ ] `src/audio/audioEngine.ts` — ambient wind, blink stone-scrape SFX, heartbeat, spatial whispers, spell chimes
-- [ ] `src/ui/hud.ts` — eye indicator, fear meter bar, spell caption, ward counter
+- `src/render/postprocessing.ts` — now live. Half-float buffers so only emissive eyes/runes/lantern bloom; fear-driven vignette and grain; crimson `OutlineEffect` on true threats during Grave Sight and REVEAL; Grave Sight desaturation; boss chromatic aberration.
+- `src/render/models.ts` — loads creature/scenery GLBs (meshopt-ready), normalises height, clones skinned meshes. Missing files fall back silently.
+- `src/render/ghoulVisuals.ts` — Weeping Stone & Decoy → gravestone golem, Whisper-Hound → shadow stalker. Primitive silhouettes until models load, then swapped in. Positions jump (no tween). Shared materials only in the frame loop. Decoy eye shimmer; decoys vanish in Grave Sight; sigil rune over the ward-bearer in Grave Sight/REVEAL.
+- `src/render/warden.ts` — boss: gravekeeper model with milky eyes, always where the player looks, creeps closer as the timer runs, surges to 1.7 m on the first blink.
+- `src/render/graveyardScene.ts` — chapel ruin replaces the box crypt when loaded; graveyard gate on the fence ring at −55°; IGNITE flares the lantern and burns back the fog.
+- `src/ui/hud.ts` + `hud.css` — wards, eye state (open / blink flash / Grave Sight), fear meter with heartbeat pulse ≥60, lantern fuel, spell captions, boss countdown ring + shield state, win/defeat line.
+- `src/game/stateMachine.ts` — `revealUntil` (REVEAL now lasts its full 3 s); boss start clears all ghouls and Grave Sight.
+- Fixes: `tickState` was given `performance.now()` while game timestamps are `Date.now()` (boss timer never finished, spell effects never cleared); dev auto-start never reached PLAY.
+- Repo: `stuff/` untracked (raw source art, kept locally); unused altar GLB deleted; `npm run assets:optimize` added (`scripts/optimize-models.sh`); `CREDITS.md` filled in.
+- Verified in headless Chrome: start, REVEAL, IGNITE, Grave Sight, blinks — no runtime errors. Boss and the golem/gravekeeper/chapel models are not yet seen (models need optimising first).
+
+## ✅ Stage 2b — Real Graveyard, Opening & Sound (Nov 30 – Dec 1)
+
+- `npm run assets:build` (`scripts/build-assets.mjs`) converts everything in `stuff/` (OBJ, FBX, Sketchfab GLB) into textured, simplified, meshopt/WebP GLBs in `public/assets/models/` — ~24 MB total, from 600 MB+ of source. Pulls named pieces out of the Devil's Roulette diorama.
+- `src/render/graveyardLayout.ts` — seeded graveyard from all kits: rows of mixed headstones (pumpkins on some), sarcophagus plots, exhumed coffins, bones, 68 dead trees, lamps, rusted fence ring, statues, devil statue, Devil's Roulette plaza, altar, chapel ruins, golem guardians, wisps.
+- `src/render/sky.ts` (painted moon, halo, clouds, stars), `groundMist.ts` (ground-hugging fog), `spectres.ts` (wandering ghosts), `warden.ts` (gravekeeper watches by the altar until the boss).
+- `src/render/intro.ts` + `src/ui/titleScreen.ts` — title over the closed main gate; any key opens it (gate leaves split and hinged), walk in, gate slams; HUD hidden until then. `?skip` / `?wave=N` dev shortcuts.
+- `src/audio/sfx.ts` — synthesised stick-slip gate creak, latch clank and slam (Web Audio). **Person A:** move onto the audio engine's context when it exists.
+- Credits for every model in `public/assets/CREDITS.md` — five kits still need source/licence confirmed; the statue is CC-BY-NC-SA.
+
+## 🔜 Next Up
+
+- [ ] Run `npm run assets:optimize`, then tune each model's `yaw` and eye positions in `src/render/models.ts` / `ghoulVisuals.ts`
+- [ ] Stage 3 (after the `a/vision-input` PR merges): `src/ui/calibrationScreen.ts` using `startCalibration()` / `getCalibrationPhase()`; call `startVision()` and `startVoice()` from `main.ts`; title / win / defeat menus
+- [ ] Spell-fizzle feedback in state (cooldown, `begone` on a decoy, `ignite` without fuel) — needed for `playSpellFizzle()`
+- [ ] `src/audio/audioEngine.ts` — **Person A is building this** to the API agreed on Nov 30
+- [ ] Stage 4 tests: `tests/ghoulAI.test.ts`, `tests/fearSystem.test.ts`, `tests/stateMachine.test.ts`
 
 ---
 

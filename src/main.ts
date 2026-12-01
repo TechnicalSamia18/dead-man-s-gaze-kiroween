@@ -10,6 +10,10 @@ import { initKeyboardFallback } from './input/keyboardFallback';
 import { initialState, applyEvent, tickState } from './game/stateMachine';
 import type { GameState } from './game/stateMachine';
 import { initScene, renderFrame } from './render/graveyardScene';
+import { initHud, updateHud } from './ui/hud';
+import { spawnWave } from './game/ghoulAI';
+import { initTitleScreen } from './ui/titleScreen';
+import { isIntroDone, skipIntro } from './render/intro';
 
 // ── Bootstrap ──────────────────────────────────────────────────────────────
 
@@ -19,6 +23,16 @@ function main(): void {
 
   // Init Three.js scene
   const cleanupScene = initScene(container);
+
+  const hudRoot = document.getElementById('hud');
+  if (hudRoot === null) throw new Error('Missing #hud');
+  const cleanupHud = initHud(hudRoot);
+
+  // Title over the closed gate. Dev only: ?skip (or ?wave=N) jumps straight in.
+  const params = new URLSearchParams(location.search);
+  const devSkip = import.meta.env.DEV && (params.has('skip') || params.has('wave'));
+  const cleanupTitle = devSkip ? (): void => {} : initTitleScreen(hudRoot);
+  if (devSkip) skipIntro();
 
   // Init keyboard fallback (Person A replaces this with live sensors)
   const cleanupKeys = initKeyboardFallback();
@@ -48,16 +62,27 @@ function main(): void {
     const delta = Math.min((now - lastNow) / 1000, 0.1); // cap at 100ms
     lastNow = now;
 
-    // Tick continuous time-based state (fear decay, boss timer, fuel regen)
-    state = tickState(state, delta, now);
+    // Tick continuous time-based state (fear decay, boss timer, fuel regen).
+    // Game timestamps (blinks, spells, boss start) are all Date.now()-based.
+    state = tickState(state, delta, Date.now());
 
     // Render
     renderFrame(state);
+    updateHud(state);
 
-    // Skip to title auto-start for development (removes need to double-blink)
-    // TODO: remove once menus are built in Stage 3
-    if (state.phase === 'TITLE') {
+    // Once you are through the gate and it has slammed, the vigil begins.
+    // Calibration is still faked here.
+    // TODO: replace with the real calibration screen (startCalibration) in Stage 3
+    if (state.phase === 'TITLE' && isIntroDone()) {
+      state = applyEvent(state, { type: 'DOUBLE_BLINK', timestamp: Date.now() });
+    }
+    if (state.phase === 'CALIBRATION' && isIntroDone()) {
       state = applyEvent(state, { type: 'CALIBRATION_DONE', blinkThreshold: 0.4, noiseFloor: 0.1 });
+      // Dev only: ?wave=3 starts on a later wave (e.g. to see Whisper-Hounds).
+      const wave = Number(params.get('wave'));
+      if (import.meta.env.DEV && wave > 0) {
+        state = { ...state, ghouls: spawnWave(wave), wardsSealed: Math.min(wave, 4) };
+      }
     }
 
     requestAnimationFrame(loop);
@@ -69,6 +94,8 @@ function main(): void {
   if (import.meta.hot) {
     import.meta.hot.dispose(() => {
       cleanupScene();
+      cleanupHud();
+      cleanupTitle();
       cleanupKeys();
       eventBus.off('BLINK', handleEvent);
       eventBus.off('DOUBLE_BLINK', handleEvent);

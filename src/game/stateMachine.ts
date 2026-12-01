@@ -6,6 +6,7 @@
  */
 
 import type { GameEvent, SpellId } from '../input/events';
+import { SPELLS } from '../config/spells';
 import {
   BLINK_MAX_MS,
   DOUBLE_BLINK_WINDOW_MS,
@@ -53,6 +54,8 @@ export interface GameState {
   readonly graveSightActive: boolean;
   /** Stun timer: timestamp until IGNITE stun expires on all ghouls */
   readonly igniteStunUntil: number;
+  /** Timestamp until which REVEAL keeps ghouls and sigils outlined */
+  readonly revealUntil: number;
 }
 
 export function initialState(): GameState {
@@ -74,6 +77,7 @@ export function initialState(): GameState {
     activeSpellAt: 0,
     graveSightActive: false,
     igniteStunUntil: 0,
+    revealUntil: 0,
   };
 }
 
@@ -266,7 +270,8 @@ function handleSpell(
       break;
     }
     case 'reveal': {
-      // Reveal is handled visually — no state change beyond recording the cast
+      // Purely visual: the renderer outlines ghouls and sigils until revealUntil
+      next = { ...next, revealUntil: timestamp + SPELLS.reveal.durationMs };
       break;
     }
     case 'rest': {
@@ -333,8 +338,16 @@ function castRest(state: GameState, timestamp: number): GameState {
   const newWardsSealed = state.wardsSealed + 1;
 
   if (newWardsSealed >= TOTAL_WARDS) {
-    // All wards sealed — transition to boss
-    return { ...state, ghouls: updated, wardsSealed: newWardsSealed, phase: 'BOSS', bossTimerStart: timestamp };
+    // All wards sealed — the graveyard falls silent and every ghoul vanishes
+    return {
+      ...state,
+      ghouls: [],
+      wardsSealed: newWardsSealed,
+      phase: 'BOSS',
+      bossTimerStart: timestamp,
+      graveSightActive: false,
+      eyeState: 'OPEN',
+    };
   }
 
   // Spawn next wave with increased difficulty
