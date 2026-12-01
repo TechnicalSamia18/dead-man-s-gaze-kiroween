@@ -78,6 +78,8 @@
       }
       #sensor-lost:empty { display: none; }
       #sensor-lost .sensor { color: var(--bad); font-weight: 700; }
+      #last-heard[data-match='yes'] { color: var(--good); }
+      #last-heard[data-match='no'] { color: var(--warn); }
       label { color: var(--muted); font-size: 12px; cursor: pointer; user-select: none; }
       #counts { font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
       #log {
@@ -122,6 +124,10 @@
           <span id="sensor-summary" class="value muted">No SENSOR_LOST yet</span>
         </div>
         <ul id="sensor-lost"></ul>
+        <div class="row" style="margin-top: 8px">
+          <span class="label">Last heard</span>
+          <span id="last-heard" class="value muted">Nothing yet</span>
+        </div>
       </section>
 
       <section class="panel">

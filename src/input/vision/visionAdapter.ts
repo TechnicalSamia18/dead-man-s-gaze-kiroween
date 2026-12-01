@@ -15,7 +15,7 @@ import { blinkReducer, makeInitialState } from './blinkReducer';
 import type { BlinkState } from './blinkReducer';
 import { clamp, extractYaw, smoothYaw } from './headYaw';
 import { recordSample } from './recorder';
-import { onCalibrationSample } from '../calibration/calibration';
+import { onCalibrationSample, setCalibrationThresholdHandler } from '../calibration/calibration';
 
 // ── CDN path for MediaPipe WASM runtime ───────────────────────────────────────
 const WASM_CDN =
@@ -325,6 +325,10 @@ export function stopVision(): void {
 export function setThresholds(closeThreshold: number, openThreshold: number): void {
   blinkState = makeInitialState(closeThreshold, openThreshold);
 }
+
+// Calibration applies its thresholds through this handler (one-way dependency:
+// this module imports calibration, never the reverse).
+setCalibrationThresholdHandler(setThresholds);
 
 /** Latest averaged eyeBlink score in [0, 1]; 0 before the first face is seen. */
 export function getLatestBlinkScore(): number {

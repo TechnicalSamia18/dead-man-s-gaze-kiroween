@@ -151,7 +151,7 @@
 
   - **REQ-08 — No-face timeout.** Track time since last successful face detection. After 3 continuous seconds with no face, emit `SENSOR_LOST { sensor: 'camera', reason: 'No face detected for 3 s' }` exactly once. Reset the countdown when a face returns; do not re-emit until the next 3-second gap.
 
-  - **REQ-09 — Threshold replacement.** `setThresholds(close, open)` replaces both values in the live `BlinkState` by calling `makeInitialState(close, open)` and writing the result back. Called by `calibration.ts` after `CALIBRATION_DONE`.
+  - **REQ-09 — Threshold replacement.** `setThresholds(close, open)` replaces both values in the live `BlinkState` by calling `makeInitialState(close, open)` and writing the result back. `visionAdapter.ts` registers it with `setCalibrationThresholdHandler(setThresholds)`, and `calibration.ts` calls that handler when calibration finishes. `calibration.ts` does not import `visionAdapter.ts` (that made a two-way import cycle).
 
   **Completion check:** `npm run typecheck && npm test` both pass. Adapter compiles cleanly. (Full browser test deferred to Task 6.)
 
@@ -184,13 +184,13 @@
 
   Protocol:
   - Phase 1 `OPEN_EYES` (0–2 s): collect open-eye scores via `onCalibrationSample`; compute `openMean`.
-  - Phase 2 `BLINK_NOW` (2–5 s): player prompted to blink slowly 3 times; detect provisional closures using `score >= DEFAULT_CLOSE_THRESHOLD` (imported from `blinkReducer.ts`, not a literal); collect peak score per closure; compute `closedMean`.
-  - Phase 3 `DONE` (fires at 5 s): call `computeThresholds`, then `visionAdapter.setThresholds`, then emit `CALIBRATION_DONE`.
+  - Phase 2 `BLINK_NOW` (2–5 s): player prompted to blink slowly 3 times; detect closures relative to the measured open baseline: on the first `BLINK_NOW` sample fix `closureLevel = openMean + MIN_CALIBRATION_SEPARATION`; a closure starts when `score > closureLevel` and ends when `score < closureLevel`; collect the peak score per closure; compute `closedMean`. Do not use `DEFAULT_CLOSE_THRESHOLD` here: calibration must not depend on the default it replaces (a player whose blinks peak ~0.51 got only 2 of 3 peaks and fell back).
+  - Phase 3 `DONE` (fires at 5 s): call `computeThresholds`, then the registered threshold handler (`visionAdapter.setThresholds`), then emit `CALIBRATION_DONE`.
   - `computeThresholds` formula:
     - `blinkThreshold = (openMean + closedMean) / 2`
     - `noiseFloor = openMean`
     - `openThreshold = noiseFloor + (blinkThreshold - noiseFloor) * 0.4`
-  - If fewer than 10 open readings **or** fewer than 3 closure peaks **or** `closedMean - openMean < MIN_CALIBRATION_SEPARATION` (0.15, defined in `calibration.ts`): `computeThresholds` returns `DEFAULT_CLOSE_THRESHOLD` / `DEFAULT_OPEN_THRESHOLD` imported from `blinkReducer.ts`. No literals defined in `calibration.ts`.
+  - If fewer than 10 open readings **or** fewer than 2 closure peaks (3 blinks are requested; one may be missed) **or** `closedMean - openMean < MIN_CALIBRATION_SEPARATION` (0.15, defined in `calibration.ts`): `computeThresholds` returns `DEFAULT_CLOSE_THRESHOLD` / `DEFAULT_OPEN_THRESHOLD` imported from `blinkReducer.ts`. No literals defined in `calibration.ts`.
   - `getCalibrationPhase()` returns the current phase label so the World lane calibration screen can show the right prompt. It returns `IDLE` before calibration has ever run (initial state) and `DONE` only after a calibration has finished, so a screen can't mistake "never ran" for "finished".
 
   **Tests — `tests/calibration.test.ts`**
@@ -198,7 +198,7 @@
   Unit tests:
   - Normal data (20 open @ 0.1, 5 peaks @ 0.9): `usedDefaults === false`, `blinkThreshold ≈ 0.5`, `noiseFloor ≈ 0.1`, `openThreshold ≈ 0.26`, `openThreshold < blinkThreshold`.
   - Fewer than 10 open scores → `usedDefaults === true`, values equal the imported defaults.
-  - Fewer than 3 closure peaks → `usedDefaults === true`.
+  - Fewer than 2 closure peaks → `usedDefaults === true`; exactly 2 → calibrated.
   - Empty arrays → `usedDefaults === true`.
 
   Property-based tests (fast-check, **full `[0, 1]` range** for both inputs — separation guard makes properties unconditional):
