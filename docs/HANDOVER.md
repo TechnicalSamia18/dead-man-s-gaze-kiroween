@@ -10,10 +10,10 @@
   ("begone", "ignite", "silence") all work, and calibration adapts to the player
   (live run: blinkThreshold 0.249 from 45 open samples and 3 peaks; blinks fire
   reliably afterwards with no false triggers). SPELL_SPOKEN.volume is now the peak
-  mic rms over the utterance. 115 tests passing.
+  mic rms over the utterance. 123 tests passing.
 
 ## What works
-- `npm run dev`, `npm run typecheck`, `npm test` (115 passing)
+- `npm run dev`, `npm run typecheck`, `npm test` (123 passing)
 - Keyboard fallback drives the game.
 - `sensors.html`: standalone Senses test page (Start, Calibrate, live blink score,
   calibration result, sensor status, last-heard transcript, event log).

@@ -312,8 +312,16 @@ function startSpeech(getSpellVolume: () => number): void {
   };
 
   recognition.onerror = (event) => {
+    const kind = classifySpeechError(event.error); // routine | transient | fatal
     // Routine codes ('no-speech', 'aborted') just let onend restart.
-    if (!isFatalSpeechError(event.error)) return;
+    // 'network' adds one; 'no-speech' (service reachable) resets to 0; onresult also resets
+    transientFailures = updateTransientFailures(transientFailures, event.error);
+    if (kind === 'routine') return;
+    if (kind === 'transient') {                     // 'network'
+      const d = decideTransientRetry(transientFailures);
+      if (d.action === 'retry') { pendingRetryMs = d.delayMs; return; } // 1 s, 2 s
+      // 3rd consecutive network failure: fall through and give up
+    }
     eventBus.emit({ type: 'SENSOR_LOST', sensor: 'mic', reason: event.error });
     stopping = true; // real failure: no auto-restart; startVoice() can recover it
     state = 'failed';
@@ -321,8 +329,12 @@ function startSpeech(getSpellVolume: () => number): void {
 
   recognition.onend = () => {
     if (stopping || recognition !== instance) return; // ignore stale instances
-    emittedIndices.clear(); // a restarted session numbers results from 0 again
-    instance.start();
+    const restart = () => {
+      emittedIndices.clear(); // a restarted session numbers results from 0 again
+      instance.start();
+    };
+    if (pendingRetryMs !== null) { retryTimer = setTimeout(restart, pendingRetryMs); pendingRetryMs = null; }
+    else restart();
   };
 
   recognition.start();
@@ -505,7 +517,8 @@ For any `Float32Array` of arbitrary float values (including values outside `[-1,
 | Failure | Where detected | Response |
 |---------|---------------|----------|
 | `SpeechRecognition` absent | `speechAdapter.startSpeech()` | Emit `SENSOR_LOST { sensor: 'mic', reason: 'SpeechRecognition not supported' }`; return; keyboard fallback remains active |
-| `SpeechRecognition.onerror` fires with a real failure (`not-allowed`, `service-not-allowed`, `audio-capture`, `network`, `language-not-supported`) | `recognition.onerror` via `isFatalSpeechError` | Emit `SENSOR_LOST { sensor: 'mic', reason: event.error }`; stop auto-restart until `startVoice()` is called again |
+| `SpeechRecognition.onerror` fires with a real failure (`not-allowed`, `service-not-allowed`, `audio-capture`, `language-not-supported`) | `recognition.onerror` via `classifySpeechError` | Emit `SENSOR_LOST { sensor: 'mic', reason: event.error }`; stop auto-restart until `startVoice()` is called again |
+| `SpeechRecognition.onerror` fires with `network` (transient) | `recognition.onerror` via `classifySpeechError` / `decideTransientRetry` | Restart after 1 s, then 2 s; on the 3rd consecutive network failure emit `SENSOR_LOST { sensor: 'mic', reason: 'network' }` and stop; any result or a `no-speech` error resets the count; `stopSpeech()` cancels a pending retry |
 | `SpeechRecognition.onerror` fires with a routine code (`no-speech` after silence, `aborted` on restart, or any other code) | `recognition.onerror` | Emit nothing; `onend` auto-restarts recognition |
 | `SpeechRecognition.onend` fires unexpectedly | `recognition.onend` | Auto-restart `recognition.start()` unless `stopSpeech()` was called first |
 | `getUserMedia` rejected | `startMic()` catch | Emit `SENSOR_LOST { sensor: 'mic', reason: err.message }`; return |

@@ -1,4 +1,6 @@
 node_modules/
+# MediaPipe WASM, copied from node_modules by `npm run copy-wasm` (predev/prebuild)
+public/mediapipe/wasm/
 dist/
 .DS_Store
 *.local

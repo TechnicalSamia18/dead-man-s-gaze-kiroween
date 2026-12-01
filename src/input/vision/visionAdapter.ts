@@ -17,9 +17,11 @@ import { clamp, extractYaw, smoothYaw } from './headYaw';
 import { recordSample } from './recorder';
 import { onCalibrationSample, setCalibrationThresholdHandler } from '../calibration/calibration';
 
-// ── CDN path for MediaPipe WASM runtime ───────────────────────────────────────
-const WASM_CDN =
-  'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm';
+// ── MediaPipe WASM runtime, served locally ───────────────────────────────────
+// Copied from node_modules/@mediapipe/tasks-vision/wasm into public/mediapipe/wasm
+// by `npm run copy-wasm` (runs before dev and build), so it always matches the
+// installed package and nothing is fetched from a CDN (privacy, offline use).
+const WASM_PATH = '/mediapipe/wasm';
 
 // ── No-face timeout (ms) — 3 continuous seconds triggers SENSOR_LOST ─────────
 const NO_FACE_TIMEOUT_MS = 3000;
@@ -209,8 +211,8 @@ export async function startVision(): Promise<void> {
   // Try GPU first; fall back to CPU on failure before giving up.
   let landmarker: FaceLandmarker;
   try {
-    console.info('[vision] loading WASM fileset from', WASM_CDN);
-    const vision = await FilesetResolver.forVisionTasks(WASM_CDN);
+    console.info('[vision] loading WASM fileset from', WASM_PATH);
+    const vision = await FilesetResolver.forVisionTasks(WASM_PATH);
     console.info('[vision] fileset loaded');
     const baseOptions = {
       modelAssetPath: '/models/face_landmarker.task',

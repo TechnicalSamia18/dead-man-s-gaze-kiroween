@@ -138,3 +138,12 @@ steering, MCP, property-based testing, powers.
   dropped-spells-after-restart bug.
 - Live test: spell volume was ~0 because results arrive after the speaker stops;
   switched to peak rms over the utterance.
+
+## 2026-12-01 (network retry, local MediaPipe)
+- Found live: SENSOR_LOST "mic network" killed voice for good after one network
+  blip (Web Speech runs on Google's servers). "network" is now transient: retry
+  after 1 s, then 2 s, and only the 3rd consecutive failure reports SENSOR_LOST;
+  any result, or a 'no-speech' (which proves the service is reachable), resets the count.
+- MediaPipe WASM now loads locally from /mediapipe/wasm, copied from node_modules by
+  `npm run copy-wasm` (before dev and build). Nothing loads from jsdelivr anymore;
+  the old CDN path was also version 0.10.14 while 1.2.3 is installed.

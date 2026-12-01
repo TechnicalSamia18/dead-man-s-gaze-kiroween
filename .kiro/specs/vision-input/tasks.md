@@ -139,7 +139,7 @@
 
   Responsibilities:
 
-  - **REQ-01 — Model load.** Load `FaceLandmarker` from `/models/face_landmarker.task` via `@mediapipe/tasks-vision`. Use `FilesetResolver.forVisionTasks` with the CDN WASM path. Set `runningMode: 'VIDEO'`, `numFaces: 1`, GPU delegate with CPU fallback. On any error emit `SENSOR_LOST { sensor: 'camera', reason: err.message }` and return.
+  - **REQ-01 — Model load.** Load `FaceLandmarker` from `/models/face_landmarker.task` via `@mediapipe/tasks-vision`. Use `FilesetResolver.forVisionTasks('/mediapipe/wasm')`: the WASM runtime is served locally from `public/mediapipe/wasm`, copied from `node_modules/@mediapipe/tasks-vision/wasm` by `npm run copy-wasm` (`scripts/copy-mediapipe-wasm.mjs`, run by `predev`/`prebuild`, gitignored). No CDN (privacy, offline use; the old CDN path was also a different version, 0.10.14, from the installed 1.2.3). Set `runningMode: 'VIDEO'`, `numFaces: 1`, GPU delegate with CPU fallback. On any error emit `SENSOR_LOST { sensor: 'camera', reason: err.message }` and return.
 
   - **REQ-02 — Camera.** Call `navigator.mediaDevices.getUserMedia({ video: true })`. On rejection emit `SENSOR_LOST` and return. Store the stream so `stopVision()` can stop all tracks.
 
