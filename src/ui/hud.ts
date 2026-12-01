@@ -6,7 +6,7 @@
  */
 
 import './hud.css';
-import type { GameState } from '../game/stateMachine';
+import type { GameState, FizzleReason } from '../game/stateMachine';
 import { SPELLS } from '../config/spells';
 import {
   TOTAL_WARDS,
@@ -32,7 +32,6 @@ interface Hud {
   bossRing: SVGCircleElement;
   bossSecs: HTMLElement;
   bossShield: HTMLElement;
-  end: HTMLElement;
 }
 
 /** Last values written to the DOM — skip writes when nothing changed. */
@@ -46,8 +45,9 @@ const last = {
   bossActive: false,
   bossSecs: -1,
   bossRing: -1,
-  bossBlinks: -1,
-  end: '',
+
+  bossShield: '',
+  fizzleAt: 0,
   hidden: false,
 };
 
@@ -96,7 +96,6 @@ export function initHud(root: HTMLElement): () => void {
       <div class="hud-boss-shield">WARD SHIELD INTACT</div>
     </div>
 
-    <div class="hud-end" role="alert"></div>
   `;
 
   _hud = {
@@ -111,7 +110,6 @@ export function initHud(root: HTMLElement): () => void {
     bossRing: queryRing(root),
     bossSecs: query(root, '.hud-boss-secs'),
     bossShield: query(root, '.hud-boss-shield'),
-    end: query(root, '.hud-end'),
   };
 
   resetCache();
@@ -127,7 +125,11 @@ export function updateHud(state: GameState): void {
   const now = Date.now();
 
   // Nothing on screen until you are inside the gate
-  const hidden = state.phase === 'TITLE' || state.phase === 'CALIBRATION';
+  const hidden =
+    state.phase === 'TITLE' ||
+    state.phase === 'CALIBRATION' ||
+    state.phase === 'WIN' ||
+    state.phase === 'DEFEAT';
   if (hidden !== last.hidden) {
     h.root.classList.toggle('hud-hidden', hidden);
     last.hidden = hidden;
@@ -181,9 +183,27 @@ export function updateHud(state: GameState): void {
     last.spellAt = state.activeSpellAt;
   }
 
+  // A spell that did nothing — say why, quietly, in grey
+  if (state.spellFizzle !== null && state.spellFizzleAt !== last.fizzleAt) {
+    h.caption.textContent = FIZZLE_TEXT[state.spellFizzle];
+    h.caption.style.color = '#7b8494';
+    h.caption.style.textShadow = 'none';
+    h.caption.classList.remove('show');
+    void h.caption.offsetWidth;
+    h.caption.classList.add('show', 'fizzle');
+    last.fizzleAt = state.spellFizzleAt;
+  } else if (state.activeSpellAt === last.spellAt && state.spellFizzleAt !== last.fizzleAt) {
+    h.caption.classList.remove('fizzle');
+  }
+
   updateBoss(h, state);
-  updateEnd(h, state);
 }
+
+const FIZZLE_TEXT: Record<FizzleReason, string> = {
+  COOLDOWN: 'the words catch in your throat',
+  NO_FUEL: 'the lantern only sputters',
+  NO_TARGET: 'nothing answers',
+};
 
 // ── Internals ──────────────────────────────────────────────────────────────
 
@@ -208,30 +228,17 @@ function updateBoss(h: Hud, state: GameState): void {
     last.bossRing = ring;
   }
 
-  if (state.bossBlinkCount !== last.bossBlinks) {
-    const broken = state.bossBlinkCount > 0;
-    h.bossShield.textContent = broken ? 'SHIELD BROKEN — DO NOT BLINK' : 'WARD SHIELD INTACT';
-    h.bossShield.classList.toggle('broken', broken);
-    last.bossBlinks = state.bossBlinkCount;
+  const rising = state.bossTimerStart !== null && Date.now() < state.bossTimerStart;
+  const shield = rising
+    ? 'HE RISES — HOLD HIS GAZE'
+    : state.bossBlinkCount > 0
+      ? 'SHIELD BROKEN — DO NOT BLINK'
+      : 'WARD SHIELD INTACT';
+  if (shield !== last.bossShield) {
+    h.bossShield.textContent = shield;
+    h.bossShield.classList.toggle('broken', state.bossBlinkCount > 0);
+    last.bossShield = shield;
   }
-}
-
-function updateEnd(h: Hud, state: GameState): void {
-  const end = state.phase === 'WIN' ? 'win' : state.phase === 'DEFEAT' ? 'defeat' : '';
-  if (end === last.end) return;
-  last.end = end;
-
-  h.end.classList.remove('win', 'defeat', 'show');
-  if (end === '') return;
-
-  const headline =
-    end === 'win'
-      ? 'Dawn breaks. The Hollow sleeps.'
-      : state.bossBlinkCount > 0
-        ? 'The Warden takes you.'
-        : 'They reached the lantern.';
-  h.end.innerHTML = `<div>${headline}</div><small>Refresh to keep the vigil again</small>`;
-  h.end.classList.add(end, 'show');
 }
 
 function resetCache(): void {
@@ -244,8 +251,9 @@ function resetCache(): void {
   last.bossActive = false;
   last.bossSecs = -1;
   last.bossRing = -1;
-  last.bossBlinks = -1;
-  last.end = '';
+
+  last.bossShield = '';
+  last.fizzleAt = 0;
   last.hidden = false;
 }
 

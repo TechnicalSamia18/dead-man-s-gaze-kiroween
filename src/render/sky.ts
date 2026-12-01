@@ -26,6 +26,7 @@ interface Sky {
   moon: THREE.Sprite;
   halo: THREE.Sprite;
   clouds: Cloud[];
+  stars: THREE.Points;
 }
 
 let _sky: Sky | null = null;
@@ -54,7 +55,8 @@ export function initSky(scene: THREE.Scene): void {
   dome.renderOrder = -10;
   group.add(dome);
 
-  group.add(makeStars());
+  const stars = makeStars();
+  group.add(stars);
 
   const moonPos = MOON_DIR.clone().multiplyScalar(SKY_RADIUS * 0.9);
 
@@ -99,7 +101,7 @@ export function initSky(scene: THREE.Scene): void {
     const sprite = new THREE.Sprite(
       new THREE.SpriteMaterial({
         map: cloudTex,
-        color: 0x1a2130,
+        color: CLOUD_NIGHT,
         transparent: true,
         opacity: 0.55 + Math.random() * 0.3,
         depthWrite: false,
@@ -120,21 +122,33 @@ export function initSky(scene: THREE.Scene): void {
   }
 
   scene.add(group);
-  _sky = { group, dome, domeMat, moon, halo, clouds };
+  _sky = { group, dome, domeMat, moon, halo, clouds, stars };
 }
 
-export function updateSky(graveSight: boolean, t: number, eye: THREE.Vector3): void {
+/** `dawn` 0–1: the night lifts after the Warden falls. */
+export function updateSky(graveSight: boolean, t: number, eye: THREE.Vector3, dawn = 0): void {
   if (_sky === null) return;
   _sky.group.position.copy(eye);
-  // Clouds crawl left to right and wrap around.
+  // Clouds crawl left to right and wrap around; at dawn they catch the light.
   for (const c of _sky.clouds) {
     const x = ((c.baseX + t * c.speed + 80) % 160) - 80;
     c.sprite.position.x = x;
+    (c.sprite.material as THREE.SpriteMaterial).color.setHex(CLOUD_NIGHT).lerp(_cloudDawn, dawn);
   }
-  // Grave Sight: the moon turns bruised violet.
-  (_sky.moon.material as THREE.SpriteMaterial).color.setHex(graveSight ? 0xb7a8ff : 0xd9dccf);
-  _sky.domeMat.color.setHex(graveSight ? 0x6a5fd0 : 0xffffff);
+  // Grave Sight: the moon turns bruised violet. Dawn: it pales and sinks into the light.
+  const moonMat = _sky.moon.material as THREE.SpriteMaterial;
+  moonMat.color.setHex(graveSight ? 0xb7a8ff : 0xd9dccf);
+  moonMat.opacity = 1 - dawn * 0.8;
+  moonMat.transparent = dawn > 0;
+  (_sky.halo.material as THREE.SpriteMaterial).opacity = 1 - dawn;
+  (_sky.stars.material as THREE.PointsMaterial).opacity = 0.55 * (1 - dawn);
+  if (graveSight) _sky.domeMat.color.setHex(0x6a5fd0);
+  // The dome texture is near-black, so dawn multiplies it well above 1.
+  else _sky.domeMat.color.setRGB(1 + dawn * 7, 1 + dawn * 5, 1 + dawn * 4.2);
 }
+
+const CLOUD_NIGHT = 0x1a2130;
+const _cloudDawn = new THREE.Color(0x8c6f72);
 
 // ── Canvas painters ────────────────────────────────────────────────────────
 

@@ -60,13 +60,30 @@
 - `src/audio/sfx.ts` — synthesised stick-slip gate creak, latch clank and slam (Web Audio). **Person A:** move onto the audio engine's context when it exists.
 - Credits for every model in `public/assets/CREDITS.md` — five kits still need source/licence confirmed; the statue is CC-BY-NC-SA.
 
+## ✅ Stage 3 — Integration, Boss Fight, Menus (Dec 1)
+
+- **Senses wired in** (`src/main.ts`): the title key press starts `startVoice()` + `startVision()`; `src/ui/calibrationScreen.ts` runs `startCalibration()` after the gate slams and shows its phases as whispers; no camera → "Your senses fail you" → keyboard.
+- **`src/game/bossFight.ts`** (pure): Warden RISES for 4 s (blinks forgiven) → 12 s STARE. First blink: shield breaks, he surges (`bossSurgeAt`). Second blink or a LONG_CLOSE: DEFEAT (`defeatCause: 'WARDEN'`). Timer to zero: WIN.
+- **`src/ui/menus.ts`**: dawn win screen; defeat goes black and a pair of eyes opens. Double-blink / Enter restarts at wave one after `RESTART_DELAY_MS` (2.5 s).
+- **Render**: Warden climbs out of the earth where you look, lunges on the surge, shatters into embers at dawn; sky/fog/lights shift to dawn on WIN; lantern gutters out on DEFEAT.
+- **Game rules now as designed** (`stateMachine.ts`, `ghoulAI.ts`):
+  - Whisper-Hounds react to every spell (whisper = small step, shout = big lunge) and to the moment you start shouting.
+  - SILENCE suppresses hounds for 8 s (`SILENCE_DURATION_MS`).
+  - BEGONE banishes the nearest figure in your gaze — wasted if it's a Hollow Decoy.
+  - Flank creep: stones/decoys outside ±40° creep at 0.12 m/s with eyes open (`GHOUL_PERIPHERAL_CREEP_SPEED`); in Grave Sight everything creeps.
+  - Fear no longer decays during Grave Sight.
+  - **Bug fix:** mic `VOLUME` arrives at 10 Hz; shouting used to add +15 fear on every event (~150/s). Now edge-triggered: once per shout (`shouting` in state).
+  - Spells that do nothing set `spellFizzle` (`COOLDOWN` / `NO_FUEL` / `NO_TARGET`); HUD shows why in grey.
+- **Sound** (`src/audio/stateSounds.ts` + `sfx.ts`): Warden rise rumble, surge stinger, dawn chord, defeat tone, fizzle knock.
+- Dev shortcuts: `?skip`, `?wave=N`, `?boss`.
+- New `GameState` fields for tests: `bossSurgeAt`, `spellFizzle`, `spellFizzleAt`, `shouting`, `endedAt`, `defeatCause`. `tickGhouls()` now takes `(ghouls, dt, headYaw, eyesClosed, now)`.
+
 ## 🔜 Next Up
 
-- [ ] Run `npm run assets:optimize`, then tune each model's `yaw` and eye positions in `src/render/models.ts` / `ghoulVisuals.ts`
-- [ ] Stage 3 (after the `a/vision-input` PR merges): `src/ui/calibrationScreen.ts` using `startCalibration()` / `getCalibrationPhase()`; call `startVision()` and `startVoice()` from `main.ts`; title / win / defeat menus
-- [ ] Spell-fizzle feedback in state (cooldown, `begone` on a decoy, `ignite` without fuel) — needed for `playSpellFizzle()`
-- [ ] `src/audio/audioEngine.ts` — **Person A is building this** to the API agreed on Nov 30
-- [ ] Stage 4 tests: `tests/ghoulAI.test.ts`, `tests/fearSystem.test.ts`, `tests/stateMachine.test.ts`
+- [ ] Tune each model's `yaw` and eye positions in `src/render/models.ts` / `ghoulVisuals.ts` after playtesting
+- [ ] `src/audio/audioEngine.ts` — **Person A is building this**; fold in `sfx.ts` and `stateSounds.ts`
+- [ ] Stage 4 tests (**Person A**): `tests/ghoulAI.test.ts`, `tests/fearSystem.test.ts`, `tests/stateMachine.test.ts`, `tests/bossFight.test.ts`
+- [ ] Stage 5: cross-laptop test, deploy (static), demo video, Devpost write-up
 
 ---
 

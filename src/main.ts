@@ -10,7 +10,10 @@ import { initialState, applyEvent, tickState } from './game/stateMachine';
 import type { GameState } from './game/stateMachine';
 import { initScene, renderFrame } from './render/graveyardScene';
 import { initHud, updateHud } from './ui/hud';
+import { initMenus, updateMenus } from './ui/menus';
+import { updateStateSounds } from './audio/stateSounds';
 import { spawnWave } from './game/ghoulAI';
+import { enterBoss } from './game/bossFight';
 import { initTitleScreen } from './ui/titleScreen';
 import { isIntroDone, skipIntro } from './render/intro';
 import { runCalibration } from './ui/calibrationScreen';
@@ -35,6 +38,8 @@ function main(): void {
   if (hudEl === null) throw new Error('Missing #hud');
   const hudRoot: HTMLElement = hudEl;
   const cleanupHud = initHud(hudRoot);
+  // End screens sit outside #hud: the HUD hides itself when the night ends.
+  const cleanupMenus = initMenus(document.body);
 
   // ── Senses: webcam (blinks, head turn) and mic (spells, volume) ──
   // The keyboard fallback is always on, so the game plays with or without them.
@@ -58,7 +63,8 @@ function main(): void {
   // Title over the closed gate; its key press starts the senses and the gate.
   // Dev only: ?skip (or ?wave=N) jumps straight in; senses start on the first key/click.
   const params = new URLSearchParams(location.search);
-  const devSkip = import.meta.env.DEV && (params.has('skip') || params.has('wave'));
+  const devSkip =
+    import.meta.env.DEV && (params.has('skip') || params.has('wave') || params.has('boss'));
   const cleanupTitle = devSkip ? (): void => {} : initTitleScreen(hudRoot, startSenses);
   if (devSkip) {
     skipIntro();
@@ -90,6 +96,8 @@ function main(): void {
 
   // ── Game loop ──
   let lastNow = performance.now();
+  /** The state as of the last cue check — events between frames are caught next frame. */
+  let heard: GameState = state;
 
   function loop(): void {
     const now = performance.now();
@@ -103,6 +111,9 @@ function main(): void {
     // Render
     renderFrame(state);
     updateHud(state);
+    updateMenus(state);
+    updateStateSounds(heard, state);
+    heard = state;
 
     // Once you are through the gate and it has slammed: calibrate, then the vigil begins.
     if (state.phase === 'TITLE' && isIntroDone()) {
@@ -121,6 +132,8 @@ function main(): void {
         if (wave > 0) {
           state = { ...state, ghouls: spawnWave(wave), wardsSealed: Math.min(wave, 4) };
         }
+        // Dev only: ?boss starts at the Warden's staring contest.
+        if (params.has('boss')) state = enterBoss({ ...state, wardsSealed: 5 }, Date.now());
       } else {
         // Give the camera a few seconds to come up (it was asked for at the title).
         const ready = visionReady ?? Promise.resolve(false);
@@ -140,6 +153,7 @@ function main(): void {
     import.meta.hot.dispose(() => {
       cleanupScene();
       cleanupHud();
+      cleanupMenus();
       cleanupTitle();
       cleanupKeys();
       eventBus.off('BLINK', handleEvent);

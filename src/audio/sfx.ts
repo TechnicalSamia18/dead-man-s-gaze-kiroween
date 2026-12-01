@@ -228,3 +228,126 @@ function noiseBuffer(ctx: AudioContext, seconds: number): AudioBuffer {
   for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
   return buf;
 }
+
+// ── Boss & ending cues ─────────────────────────────────────────────────────
+
+/** The Warden climbing out of the earth: a sub-bass rumble that swells. */
+export function playWardenRise(durationS: number): void {
+  if (_ctx === null || _master === null) return;
+  const ctx = _ctx;
+  const t0 = ctx.currentTime + 0.02;
+  const out = ctx.createGain();
+  out.gain.setValueAtTime(0, t0);
+  out.gain.linearRampToValueAtTime(0.7, t0 + durationS * 0.85);
+  out.gain.linearRampToValueAtTime(0, t0 + durationS + 0.6);
+  out.connect(_master);
+
+  const noise = ctx.createBufferSource();
+  noise.buffer = noiseBuffer(ctx, durationS + 0.8);
+  const low = ctx.createBiquadFilter();
+  low.type = 'lowpass';
+  low.frequency.setValueAtTime(90, t0);
+  low.frequency.linearRampToValueAtTime(240, t0 + durationS);
+  noise.connect(low).connect(out);
+  noise.start(t0);
+
+  for (const f of [36, 54.5]) {
+    const osc = ctx.createOscillator();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(f, t0);
+    osc.frequency.linearRampToValueAtTime(f * 1.06, t0 + durationS); // dread rising
+    const g = ctx.createGain();
+    g.gain.value = 0.12;
+    osc.connect(g).connect(low);
+    osc.start(t0);
+    osc.stop(t0 + durationS + 0.8);
+  }
+}
+
+/** He is suddenly at arm's length: a dissonant screech over a hit. */
+export function playWardenSurge(): void {
+  if (_ctx === null || _master === null) return;
+  const ctx = _ctx;
+  const t0 = ctx.currentTime + 0.01;
+  const out = ctx.createGain();
+  out.gain.setValueAtTime(0.9, t0);
+  out.gain.exponentialRampToValueAtTime(0.001, t0 + 1.6);
+  out.connect(_master);
+  for (const f of [1490, 1580, 2210]) {
+    const osc = ctx.createOscillator();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(f, t0);
+    osc.frequency.exponentialRampToValueAtTime(f * 0.7, t0 + 1.4);
+    const g = ctx.createGain();
+    g.gain.value = 0.08;
+    osc.connect(g).connect(out);
+    osc.start(t0);
+    osc.stop(t0 + 1.6);
+  }
+  const hit = ctx.createBufferSource();
+  hit.buffer = noiseBuffer(ctx, 0.3);
+  const hp = ctx.createBiquadFilter();
+  hp.type = 'lowpass';
+  hp.frequency.value = 300;
+  hit.connect(hp).connect(out);
+  hit.start(t0);
+}
+
+/** Dawn: a slow, open chord swelling out of the silence. */
+export function playDawn(): void {
+  if (_ctx === null || _master === null) return;
+  const ctx = _ctx;
+  const t0 = ctx.currentTime + 0.05;
+  const out = ctx.createGain();
+  out.gain.setValueAtTime(0, t0);
+  out.gain.linearRampToValueAtTime(0.35, t0 + 3);
+  out.gain.linearRampToValueAtTime(0, t0 + 9);
+  out.connect(_master);
+  for (const f of [220, 277.2, 329.6, 440, 554.4]) {
+    const osc = ctx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.value = f;
+    const g = ctx.createGain();
+    g.gain.value = 0.12;
+    osc.connect(g).connect(out);
+    osc.start(t0);
+    osc.stop(t0 + 9.2);
+  }
+}
+
+/** The lantern goes out: a falling, hollow tone into nothing. */
+export function playDefeat(): void {
+  if (_ctx === null || _master === null) return;
+  const ctx = _ctx;
+  const t0 = ctx.currentTime + 0.02;
+  const out = ctx.createGain();
+  out.gain.setValueAtTime(0.6, t0);
+  out.gain.exponentialRampToValueAtTime(0.001, t0 + 4);
+  out.connect(_master);
+  for (const f of [146.8, 155.6]) {
+    const osc = ctx.createOscillator();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(f, t0);
+    osc.frequency.exponentialRampToValueAtTime(f * 0.5, t0 + 3.8);
+    osc.connect(out);
+    osc.start(t0);
+    osc.stop(t0 + 4.1);
+  }
+}
+
+/** A spell that does nothing: a dull, muffled knock. */
+export function playFizzle(): void {
+  if (_ctx === null || _master === null) return;
+  const ctx = _ctx;
+  const t0 = ctx.currentTime + 0.01;
+  const src = ctx.createBufferSource();
+  src.buffer = noiseBuffer(ctx, 0.2);
+  const lp = ctx.createBiquadFilter();
+  lp.type = 'lowpass';
+  lp.frequency.value = 260;
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.5, t0);
+  g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.18);
+  src.connect(lp).connect(g).connect(_master);
+  src.start(t0);
+}

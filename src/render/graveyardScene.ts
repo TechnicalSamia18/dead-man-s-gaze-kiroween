@@ -32,6 +32,12 @@ const LANTERN_COLOR = 0xff9d42;
 const GRAVE_SIGHT_LANTERN = 0x9d8fff;
 const FOG_DENSITY = 0.045;
 const IGNITE_FLARE_MS = 3000;
+/** How long dawn takes to break (win) or the dark to close in (defeat). */
+const ENDING_MS = 6000;
+const HEMI_NIGHT = 0x22324d;
+const _dawnTint = new THREE.Color(0x4a3e46); // grey-rose first light through the fog
+const _dawnSky = new THREE.Color(0xc79a8a);
+const _fogTint = new THREE.Color();
 
 interface S {
   renderer: THREE.WebGLRenderer;
@@ -43,6 +49,8 @@ interface S {
   background: THREE.Color;
   ground: THREE.Mesh;
   elapsed: number;
+  hemi: THREE.HemisphereLight;
+  moon: THREE.DirectionalLight;
 }
 
 let _s: S | null = null;
@@ -79,7 +87,8 @@ export function initScene(container: HTMLElement): () => void {
   camera.rotation.order = 'YXZ';
 
   // Cold night sky above, near-black earth below
-  scene.add(new THREE.HemisphereLight(0x22324d, 0x050608, 0.45));
+  const hemi = new THREE.HemisphereLight(HEMI_NIGHT, 0x050608, 0.45);
+  scene.add(hemi);
 
   // Moon — cold key light and the one shadow caster
   // Positioned along the same direction as the painted moon, so shadows agree with it.
@@ -134,6 +143,8 @@ export function initScene(container: HTMLElement): () => void {
     background,
     ground,
     elapsed: 0,
+    hemi,
+    moon,
   };
 
   loadAllModels(onModelLoaded);
@@ -191,16 +202,28 @@ export function renderFrame(state: GameState): number {
     _s.camera.position.z - 0.3 + Math.sin(t * 4.3) * 0.05,
   );
 
+  // How far into the ending we are: dawn breaks on a win, the dark wins on a defeat.
+  const ending =
+    state.endedAt > 0 ? THREE.MathUtils.clamp((now - state.endedAt) / ENDING_MS, 0, 1) : 0;
+  const dawn = state.phase === 'WIN' ? ending : 0;
+  const dark = state.phase === 'DEFEAT' ? ending : 0;
+
   // Lamps gutter, the altar pulses, wisps drift; clouds cross the moon
   animateLayout(t);
-  updateSky(state.graveSightActive, t, _s.camera.position);
+  updateSky(state.graveSightActive, t, _s.camera.position, dawn);
 
-  // Grave Sight
-  const sightHex = state.graveSightActive ? GRAVE_SIGHT_COLOR : FOG_COLOR;
-  _s.fog.color.setHex(sightHex);
-  _s.background.setHex(sightHex);
-  _s.fog.density = FOG_DENSITY * (1 - flare * 0.55);
+  // Grave Sight / dawn / final darkness
+  if (state.graveSightActive) _fogTint.setHex(GRAVE_SIGHT_COLOR);
+  else _fogTint.setHex(FOG_COLOR).lerp(_dawnTint, dawn);
+  _s.fog.color.copy(_fogTint);
+  _s.background.copy(_fogTint);
+  _s.fog.density = FOG_DENSITY * (1 - flare * 0.55) * (1 - dawn * 0.5) * (1 + dark * 1.5);
   _s.lantern.color.setHex(state.graveSightActive ? GRAVE_SIGHT_LANTERN : LANTERN_COLOR);
+  // Defeat: your lantern gutters out. Dawn: you no longer need it.
+  _s.lantern.intensity *= (1 - dark) * (1 - dawn * 0.7);
+  _s.hemi.intensity = 0.45 + dawn * 1.6;
+  _s.hemi.color.setHex(HEMI_NIGHT).lerp(_dawnSky, dawn);
+  _s.moon.intensity = 1.0 * (1 - dawn * 0.6) * (1 - dark);
 
   // Boss shake
   if (inIntro) {
@@ -218,7 +241,7 @@ export function renderFrame(state: GameState): number {
   syncGhoulVisuals(state, t, delta);
   updateSpectres(state, t, delta);
   updateGroundMist(state.graveSightActive, t, delta);
-  updateWarden(state, t);
+  updateWarden(state, t, delta);
   updatePostProcessing(state, t);
   renderComposer(delta);
 
