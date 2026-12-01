@@ -50,10 +50,16 @@ describe('computeThresholds — fallback on too few readings', () => {
     expect(r.openThreshold).toBe(DEFAULT_OPEN_THRESHOLD);
   });
 
-  it('falls back when closure peaks are fewer than 3', () => {
-    const r = computeThresholds(Array<number>(20).fill(0.1), Array<number>(2).fill(0.9));
+  it('falls back when closure peaks are fewer than 2', () => {
+    const r = computeThresholds(Array<number>(20).fill(0.1), Array<number>(1).fill(0.9));
     expect(r.usedDefaults).toBe(true);
     expect(r.blinkThreshold).toBe(DEFAULT_CLOSE_THRESHOLD);
+  });
+
+  it('does not fall back with exactly 2 closure peaks (one of the 3 asked-for blinks missed)', () => {
+    const r = computeThresholds(Array<number>(20).fill(0.1), Array<number>(2).fill(0.9));
+    expect(r.usedDefaults).toBe(false);
+    expect(r.fallback).toBeNull();
   });
 
   it('falls back on completely empty arrays', () => {
@@ -84,7 +90,7 @@ describe('computeThresholds — fallback on too few readings', () => {
 // ensures the formula never collapses regardless of what fast-check generates.
 // Properties hold unconditionally: no usedDefaults guard needed.
 const openArr = fc.array(fc.double({ min: 0, max: 1, noNaN: true }), { minLength: 10 });
-const peakArr = fc.array(fc.double({ min: 0, max: 1, noNaN: true }), { minLength: 3 });
+const peakArr = fc.array(fc.double({ min: 0, max: 1, noNaN: true }), { minLength: 2 });
 
 describe('computeThresholds — fast-check properties (full [0,1] range)', () => {
   it('openThreshold < blinkThreshold for any inputs (unconditional)', () => {

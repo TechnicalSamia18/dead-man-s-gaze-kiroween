@@ -118,3 +118,10 @@ steering, MCP, property-based testing, powers.
 - Found by review, not tests: after Chrome restarts recognition, result
   numbering starts at 0 again, so the per-result dedupe set silently dropped every
   spell after the first pause. Fixed by clearing it on each restart.
+
+## 2026-12-01 (calibration live fix)
+- After removing the import cycle, samples reached calibration (50 open samples).
+  The live run then showed a design flaw that no test had caught: BLINK_NOW
+  counted closures using the default 0.5 threshold, so a player whose blinks peak
+  ~0.51 got only 2 of 3 peaks and fell back to defaults. Calibration now detects
+  closures relative to the player's own open baseline.

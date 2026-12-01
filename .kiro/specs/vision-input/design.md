@@ -84,7 +84,9 @@ Phase 1 (0–2 s):   "Keep your eyes open and look at the screen"
   → collect open-eye scores, compute mean (openMean) and stddev
 
 Phase 2 (2–4 s):   "Blink naturally a few times"
-  → collect scores during detected closures (score ≥ 0.5 provisional), compute mean (closedMean)
+  → detect closures relative to the open baseline: a closure starts when score > openMean + MIN_CALIBRATION_SEPARATION
+    and ends when it falls back below that level; record each closure's peak, compute mean (closedMean).
+    Needs at least 2 peaks (3 blinks are requested). Not the default 0.5: blinks peaking ~0.5 would be missed.
 
 Phase 3 (4–5 s):   Compute thresholds
   blinkThreshold = (openMean + closedMean) / 2

@@ -130,7 +130,9 @@ Absences shorter than 3 seconds (glancing away, briefly covering the face) are n
 
 **The system shall** set the open threshold to `noiseFloor + (blinkThreshold - noiseFloor) * 0.4` to provide hysteresis, and pass both thresholds to the blink reducer for all subsequent detections.
 
-**When** calibration cannot gather sufficient samples (fewer than 10 open-eye readings or fewer than 5 closed-eye readings),
+**While** in the closed (blink) phase, **the system shall** detect closures relative to the player's own measured open baseline, not the default threshold: a closure starts when the score rises above `openMean + MIN_CALIBRATION_SEPARATION` and ends when it falls back below that level, and the peak score of each closure is recorded. (Detecting with `DEFAULT_CLOSE_THRESHOLD` made calibration depend on the default it replaces: a player whose blinks peak around 0.5 had most blinks missed and fell back to that default.)
+
+**When** calibration cannot gather sufficient samples (fewer than 10 open-eye readings or fewer than 2 closure peaks; the player is asked for 3 blinks, so one may be missed),
 **the system shall** fall back to `DEFAULT_CLOSE_THRESHOLD` and `DEFAULT_OPEN_THRESHOLD` (from `blinkReducer.ts`) and still emit `CALIBRATION_DONE`.
 
 ---
