@@ -147,3 +147,14 @@ steering, MCP, property-based testing, powers.
 - MediaPipe WASM now loads locally from /mediapipe/wasm, copied from node_modules by
   `npm run copy-wasm` (before dev and build). Nothing loads from jsdelivr anymore;
   the old CDN path was also version 0.10.14 while 1.2.3 is installed.
+
+## 2026-12-01 (performance audit)
+- Performance audit (docs/PERFORMANCE_AUDIT.md): ~11 FPS on the laptop's Intel GPU,
+  CPU-bound (main thread 94-98% busy). Vision detection was the biggest single cost
+  (~45 ms per frame; stopping it roughly doubles FPS), then draw calls (~1,770 per
+  frame, half from the shadow pass).
+- Reduced detection to 20/s and the camera to 640x480 (ideal). Before/after, alternating
+  runs: ~11.5 FPS before, ~10.1 after, within noise, so no measurable gain. At ~11 FPS
+  detection already runs once per frame (frames are longer than 50 ms), and MediaPipe
+  downscales frames itself. Kept as harmless; the real fix is a Web Worker. World-lane
+  items (shadows, instancing, lights, textures) handed to Samia in the audit.

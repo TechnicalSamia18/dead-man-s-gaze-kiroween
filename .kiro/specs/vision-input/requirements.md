@@ -12,7 +12,7 @@
 | **close threshold** | Calibrated score above which an eye is considered closed |
 | **open threshold** | Calibrated score below which an eye is considered open (always < close threshold, providing hysteresis) |
 | **closure** | A continuous span of frames where score ≥ close threshold |
-| **detection cycle** | One call to the MediaPipe FaceLandmarker, capped at ~30 Hz |
+| **detection cycle** | One call to the MediaPipe FaceLandmarker, capped at 20 Hz (`DETECTION_INTERVAL_MS` = 50 ms) |
 | **SENSOR_LOST** | `SensorLostEvent` with `sensor: 'camera'` as defined in `src/input/events.ts` |
 
 ---
@@ -32,7 +32,7 @@
 ## REQ-02 — Camera Acquisition
 
 **When** `startVision()` is called and the user grants camera permission,
-**the system shall** open a `getUserMedia` video stream and begin feeding frames to the FaceLandmarker at most ~30 times per second without blocking the rendering loop.
+**the system shall** open a `getUserMedia` video stream, requesting 640×480 as `ideal` (not `exact`) constraints so cameras that do not offer it still open at their nearest size, and begin feeding frames to the FaceLandmarker at most 20 times per second without blocking the rendering loop.
 
 **When** the user denies camera permission or `getUserMedia` rejects,
 **the system shall** emit `SENSOR_LOST { sensor: 'camera', reason: <error message> }` and leave the keyboard fallback active.
@@ -142,7 +142,9 @@ Absences shorter than 3 seconds (glancing away, briefly covering the face) are n
 ## REQ-11 — Detection Rate & Performance Budget
 
 **While** vision is running,
-**the system shall** request a new detection at most once per 33 ms (≈30 Hz), scheduled via `requestAnimationFrame` or a `setTimeout`-backed loop, so that vision processing never starves the 60 fps rendering loop.
+**the system shall** request a new detection at most once per `DETECTION_INTERVAL_MS` (50 ms, 20 Hz; was 33 ms), scheduled via `requestAnimationFrame` or a `setTimeout`-backed loop, so that vision processing never starves the rendering loop.
+
+Blink sampling at this rate: any closure of at least 2 × `DETECTION_INTERVAL_MS` (100 ms) is guaranteed ≥ 2 samples and is always detected; a closure of exactly `BLINK_MIN_MS` (60 ms) can get only 1 sample and may be missed (guaranteeing 2 samples for 60 ms would need an interval ≤ 30 ms; the previous 33 ms interval had the same limit). Natural blinks are ~100–400 ms. Detection also runs at most once per rendered frame, so when the game renders below 20 FPS the real interval is the frame time (e.g. ~90 ms at 11 FPS, guaranteeing 2 samples only from ~180 ms). Covered by `tests/detectionRate.test.ts`.
 
 **The system shall** perform all score-to-event logic synchronously within each detection callback; no async work shall run inside the render path.
 

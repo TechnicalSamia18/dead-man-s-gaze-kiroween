@@ -46,8 +46,25 @@ let noFaceStartMs: number | null = null;
 /** Whether SENSOR_LOST has already been emitted for the current absence gap. */
 let noFaceLostEmitted = false;
 
-/** Minimum interval between detection frames (≈30 Hz). */
-const DETECTION_INTERVAL_MS = 33;
+/**
+ * Minimum interval between detection frames: 50 ms = 20 detections/s (was 33 ms).
+ * Detection runs at most once per rendered frame, so this only saves work when the
+ * game renders above 20 FPS (see docs/PERFORMANCE_AUDIT.md). Any closure of at
+ * least 2 × this (100 ms) gets ≥ 2 samples and is always detected; see
+ * tests/detectionRate.test.ts.
+ */
+export const DETECTION_INTERVAL_MS = 50;
+
+/**
+ * Camera resolution requested from getUserMedia. `ideal`, not `exact`, so cameras
+ * that don't offer 640×480 still open at their nearest size. The face model doesn't
+ * need 720p (MediaPipe downscales internally, so this saves camera bandwidth rather
+ * than measurable detection time).
+ */
+const CAMERA_CONSTRAINTS: MediaTrackConstraints = {
+  width: { ideal: 640 },
+  height: { ideal: 480 },
+};
 let lastDetectionMs = 0;
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -248,7 +265,7 @@ export async function startVision(): Promise<void> {
   // REQ-02 — Acquire camera stream
   let mediaStream: MediaStream;
   try {
-    mediaStream = await navigator.mediaDevices.getUserMedia({ video: true });
+    mediaStream = await navigator.mediaDevices.getUserMedia({ video: CAMERA_CONSTRAINTS });
     console.info('[vision] camera stream started');
   } catch (err: unknown) {
     const reason = err instanceof Error ? err.message : String(err);
