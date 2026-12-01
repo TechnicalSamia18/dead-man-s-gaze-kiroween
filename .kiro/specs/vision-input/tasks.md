@@ -151,7 +151,7 @@
 
   - **REQ-08 — No-face timeout.** Track time since last successful face detection. After 3 continuous seconds with no face, emit `SENSOR_LOST { sensor: 'camera', reason: 'No face detected for 3 s' }` exactly once. Reset the countdown when a face returns; do not re-emit until the next 3-second gap.
 
-  - **REQ-09 — Threshold replacement.** `setThresholds(close, open)` replaces both values in the live `BlinkState` by calling `makeInitialState(close, open)` and writing the result back. Called by `calibration.ts` after `CALIBRATION_DONE`.
+  - **REQ-09 — Threshold replacement.** `setThresholds(close, open)` replaces both values in the live `BlinkState` by calling `makeInitialState(close, open)` and writing the result back. `visionAdapter.ts` registers it with `setCalibrationThresholdHandler(setThresholds)`, and `calibration.ts` calls that handler when calibration finishes. `calibration.ts` does not import `visionAdapter.ts` (that made a two-way import cycle).
 
   **Completion check:** `npm run typecheck && npm test` both pass. Adapter compiles cleanly. (Full browser test deferred to Task 6.)
 
@@ -185,7 +185,7 @@
   Protocol:
   - Phase 1 `OPEN_EYES` (0–2 s): collect open-eye scores via `onCalibrationSample`; compute `openMean`.
   - Phase 2 `BLINK_NOW` (2–5 s): player prompted to blink slowly 3 times; detect provisional closures using `score >= DEFAULT_CLOSE_THRESHOLD` (imported from `blinkReducer.ts`, not a literal); collect peak score per closure; compute `closedMean`.
-  - Phase 3 `DONE` (fires at 5 s): call `computeThresholds`, then `visionAdapter.setThresholds`, then emit `CALIBRATION_DONE`.
+  - Phase 3 `DONE` (fires at 5 s): call `computeThresholds`, then the registered threshold handler (`visionAdapter.setThresholds`), then emit `CALIBRATION_DONE`.
   - `computeThresholds` formula:
     - `blinkThreshold = (openMean + closedMean) / 2`
     - `noiseFloor = openMean`
