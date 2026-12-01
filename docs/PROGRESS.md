@@ -93,8 +93,12 @@
 - [✓] Fixes from live testing: speech errors, voice recovery, suspended AudioContext,
   dropped spells after a restart, calibration import cycle, baseline-relative
   calibration, IDLE phase, sensors.html diagnostics and last-heard line
-- [ ] "silence" recognition: tune `KNOWN_VARIANTS` from the Last heard line
+- [✓] "silence" recognition: works live (SPELL_SPOKEN silence, confidence 1) with no
+  `KNOWN_VARIANTS` change; it most likely failed earlier because of the
+  dropped-spells-after-restart bug
+- [✓] SPELL_SPOKEN.volume uses the peak mic rms over ~1.5 s (`rmsHistory.ts` ring
+  buffer); it was ~0 because Chrome finalises results after the speaker stops
 - [ ] `SHOUT_RMS_THRESHOLD` to 0.3 (Samia, `src/config/constants.ts`)
 - [ ] Audio engine (waiting for Samia's confirmation)
 - [ ] Integration with the World lane
-- Total: 107 tests passing (`npm test`), `npm run typecheck` clean
+- Total: 115 tests passing (`npm test`), `npm run typecheck` clean

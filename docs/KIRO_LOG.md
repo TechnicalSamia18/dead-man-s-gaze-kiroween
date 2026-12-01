@@ -131,3 +131,10 @@ steering, MCP, property-based testing, powers.
   open samples and 3 peaks, and blinks fire reliably afterwards with no false
   triggers. This closes the calibration investigation: the import cycle stopped
   samples arriving, then detecting closures with the default 0.5 missed low blinks.
+
+## 2026-12-01 (silence and spell volume)
+- Live test: "silence" is now recognised (SPELL_SPOKEN silence, confidence 1) with
+  no KNOWN_VARIANTS change; it most likely failed earlier because of the
+  dropped-spells-after-restart bug.
+- Live test: spell volume was ~0 because results arrive after the speaker stops;
+  switched to peak rms over the utterance.

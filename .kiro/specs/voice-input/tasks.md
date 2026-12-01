@@ -111,10 +111,10 @@ Build the five modules that turn spoken words and microphone loudness into typed
 
 - [x] 3. Web Speech adapter
   - Create `src/input/voice/speechAdapter.ts`
-  - Exports: `startSpeech(getLatestRms: () => number): void` and `stopSpeech(): void`
+  - Exports: `startSpeech(getSpellVolume: () => number): void` and `stopSpeech(): void`
   - On start: check `window.SpeechRecognition ?? window.webkitSpeechRecognition`; if absent, emit `SENSOR_LOST { sensor: 'mic', reason: 'SpeechRecognition not supported' }` and return
   - Configure with `continuous: true`, `interimResults: true`, `lang: 'en-US'`
-  - On each result: process only `event.results[event.resultIndex]` (top alternative, index 0); pass transcript to `matchSpell`; if match non-null emit `SPELL_SPOKEN { spell, confidence, volume: getLatestRms() }`
+  - On each result: process only `event.results[event.resultIndex]` (top alternative, index 0); pass transcript to `matchSpell`; if match non-null emit `SPELL_SPOKEN { spell, confidence, volume: getSpellVolume() }`, where the controller passes the peak rms over ~1500 ms (results arrive after the speaker stops, so the latest rms would be ~0)
   - Deduplication via `emittedIndices: Set<number>`: in `onresult`, if `emittedIndices.has(event.resultIndex)` return immediately without calling `matchSpell`; if a match is found, add `event.resultIndex` to `emittedIndices` before emitting `SPELL_SPOKEN`
   - In `stopSpeech()`: call `emittedIndices.clear()` to reset state for a fresh session
   - On `onerror`: classify with the pure `isFatalSpeechError()` (`src/input/voice/speechErrors.ts`, unit-tested in `tests/speechErrors.test.ts`). Real failures (`not-allowed`, `service-not-allowed`, `audio-capture`, `network`, `language-not-supported`) emit `SENSOR_LOST { sensor: 'mic', reason: event.error }` and set `stopping = true`, so recognition stays stopped until `startVoice()` is called again (see Task 5). Routine codes (`no-speech` after silence, `aborted` on restart) and any other code emit nothing; `onend` restarts recognition
@@ -131,11 +131,12 @@ Build the five modules that turn spoken words and microphone loudness into typed
 
 - [x] 4. Mic volume adapter
   - Create `src/input/voice/micAdapter.ts`
-  - Exports: `startMic(): Promise<void>`, `stopMic(): void`, `getLatestRms(): number`
+  - Exports: `startMic(): Promise<void>`, `stopMic(): void`, `getLatestRms(): number`, `getPeakRms(windowMs: number): number`
   - On start: call `navigator.mediaDevices.getUserMedia({ audio: true, video: false })`; on rejection emit `SENSOR_LOST { sensor: 'mic', reason: err.message }` and return
   - Create `AudioContext` and `AnalyserNode` with `fftSize = 2048`; connect stream source to analyser
   - Poll with `setInterval(..., 100)` (≤10 Hz): call `analyser.getFloatTimeDomainData(buffer)`, pass to `classifyVolume`, store result in `latestRms`, emit `VOLUME { rms, isShouting }`
   - `getLatestRms()`: returns the most recent normalised RMS value (initially `0`)
+  - `getPeakRms(windowMs)`: highest rms in the last `windowMs` from a fixed-size ring buffer (`src/input/voice/rmsHistory.ts`, 32 samples ≈ 3.2 s, no allocation per sample; pushed every poll, cleared by `stopMic()`). Pure module, tested in `tests/rmsHistory.test.ts` with unit tests and a fast-check property (peak ≥ every sample still in the window, equals their max, and is in [0, 1])
   - `stopMic()`: clear the interval, disconnect analyser, close `AudioContext`, stop all stream tracks, reset `latestRms` to `0`; must release the microphone completely
   - Allowed imports: `volumeClassifier.ts`, `src/input/events.ts` (`eventBus`, types), no Three.js, no game state, no `src/game/`, no `src/render/`
   - No automated test file required (owns a browser-only API; tested by manual browser smoke test)
@@ -148,7 +149,7 @@ Build the five modules that turn spoken words and microphone loudness into typed
 - [x] 5. Voice controller + graceful degradation
   - Create `src/input/voice/voiceController.ts`
   - Exports: `startVoice(): Promise<void>` and `stopVoice(): void`
-  - `startVoice()`: decide what to start with the pure `planVoiceStart(started, getMicState(), getSpeechState())` (`src/input/voice/voiceStartPlan.ts`, tested in `tests/voiceStartPlan.test.ts`). First call starts both; a later call restarts only an adapter a real failure stopped (speech after a fatal `onerror`, mic after a rejected `getUserMedia`), calls `resumeMic()` if the mic's `AudioContext` is suspended (emitting `SENSOR_LOST` with the state if it still isn't running), and is a no-op while everything is healthy; await `startMic()` first so `getLatestRms()` is live before speech fires, then call `startSpeech(getLatestRms)` — sequential startup, not parallel; always resolves, never rejects — both adapters handle their own errors by emitting `SENSOR_LOST`
+  - `startVoice()`: decide what to start with the pure `planVoiceStart(started, getMicState(), getSpeechState())` (`src/input/voice/voiceStartPlan.ts`, tested in `tests/voiceStartPlan.test.ts`). First call starts both; a later call restarts only an adapter a real failure stopped (speech after a fatal `onerror`, mic after a rejected `getUserMedia`), calls `resumeMic()` if the mic's `AudioContext` is suspended (emitting `SENSOR_LOST` with the state if it still isn't running), and is a no-op while everything is healthy; await `startMic()` first so the rms history is filling before speech fires, then call `startSpeech(() => getPeakRms(SPELL_VOLUME_WINDOW_MS))` with `SPELL_VOLUME_WINDOW_MS = 1500` — sequential startup, not parallel; always resolves, never rejects — both adapters handle their own errors by emitting `SENSOR_LOST`
   - `stopVoice()`: guard with `started` flag (call before `startVoice` is a no-op); call `stopSpeech()` then `stopMic()`; set `started = false`
   - Mic permission denied → `startMic()` emits `SENSOR_LOST` internally; `startVoice()` still resolves, keyboard fallback stays active
   - `SpeechRecognition` absent → `startSpeech()` emits `SENSOR_LOST` internally; `startVoice()` still resolves, keyboard fallback stays active

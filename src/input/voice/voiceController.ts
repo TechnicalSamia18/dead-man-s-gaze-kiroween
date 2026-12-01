@@ -1,8 +1,8 @@
 /**
  * Voice Controller — src/input/voice/voiceController.ts
  *
- * Single lifecycle entry point for voice input. Starts the mic first (so
- * getLatestRms() is live), then speech recognition. Both adapters report their
+ * Single lifecycle entry point for voice input. Starts the mic first (so its
+ * rms history is filling), then speech recognition. Both adapters report their
  * own failures as SENSOR_LOST and never throw, so startVoice() always resolves
  * and the keyboard fallback (started elsewhere) stays active.
  *
@@ -11,11 +11,18 @@
  * and healthy adapters are left alone.
  */
 
-import { getLatestRms, getMicState, resumeMic, startMic, stopMic } from './micAdapter';
+import { getMicState, getPeakRms, resumeMic, startMic, stopMic } from './micAdapter';
 import { getSpeechState, startSpeech, stopSpeech } from './speechAdapter';
 import { planVoiceStart } from './voiceStartPlan';
 
 let started = false;
+
+/**
+ * SPELL_SPOKEN.volume = peak mic rms over this window. Chrome finalises a result
+ * after the speaker stops, so the latest rms is ~0; ~1.5 s covers a spoken spell.
+ */
+const SPELL_VOLUME_WINDOW_MS = 1500;
+const spellVolume = (): number => getPeakRms(SPELL_VOLUME_WINDOW_MS);
 
 /**
  * Starts mic loudness tracking, then spell recognition. If voice is already
@@ -29,7 +36,7 @@ export async function startVoice(): Promise<void> {
   // inside the caller's user gesture.
   if (plan.startMic) await startMic();
   else if (plan.resumeMic) await resumeMic();
-  if (plan.startSpeech) startSpeech(getLatestRms);
+  if (plan.startSpeech) startSpeech(spellVolume);
 }
 
 /** Stops speech and mic and releases all browser resources. No-op if not started. */

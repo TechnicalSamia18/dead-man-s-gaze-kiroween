@@ -83,10 +83,11 @@ export function getSpeechState(): SpeechState {
 }
 
 /**
- * Starts continuous speech recognition. `getLatestRms` supplies the current
- * mic loudness, attached to each SPELL_SPOKEN as `volume`.
+ * Starts continuous speech recognition. `getSpellVolume` supplies the loudness
+ * attached to each SPELL_SPOKEN as `volume`: the controller passes the peak mic
+ * rms over the utterance, since results arrive after the speaker has stopped.
  */
-export function startSpeech(getLatestRms: () => number): void {
+export function startSpeech(getSpellVolume: () => number): void {
   const speechWindow = window as unknown as SpeechWindow;
   const Ctor = speechWindow.SpeechRecognition ?? speechWindow.webkitSpeechRecognition;
   if (!Ctor) {
@@ -127,7 +128,7 @@ export function startSpeech(getLatestRms: () => number): void {
         type: 'SPELL_SPOKEN',
         spell: match.spellId,
         confidence: match.confidence,
-        volume: getLatestRms(),
+        volume: getSpellVolume(),
       });
     }
   };

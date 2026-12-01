@@ -55,6 +55,7 @@ src/config/constants.ts    (read-only contracts)
 src/input/voice/
   spellMatcher.ts       Pure — known-variants map + Levenshtein + filler strip
   volumeClassifier.ts   Pure — RMS computation + shout threshold
+  rmsHistory.ts         Pure — fixed-size ring buffer of (time, rms) + peak over a window
   speechAdapter.ts      Browser adapter — SpeechRecognition ownership
   micAdapter.ts         Browser adapter — getUserMedia + AnalyserNode ownership
   voiceController.ts    Lifecycle entry point — startVoice() / stopVoice()
@@ -68,13 +69,14 @@ src/input/voice/
      ▼
 micAdapter  ──(Float32Array)──► volumeClassifier ──► VOLUME event
      │                                                     │
-     └──(getLatestRms())──────────────────────────────► speechAdapter
+     └──(getPeakRms(1500 ms) via voiceController)────► speechAdapter
                                                             │
 [Speech Recognition API]                                   │
      │                                                     │
      ▼                                                     │
 speechAdapter ──(transcript string)──► spellMatcher ──► SPELL_SPOKEN event
-                                                   (attaches latest rms as volume)
+                                                   (attaches peak rms over the utterance as volume;
+                                                    results arrive after the speaker stops, so latest rms is ~0)
 ```
 
 ---
@@ -266,7 +268,7 @@ export function classifyVolume(samples: Float32Array): VolumeResult;
 **Exports:**
 
 ```typescript
-export function startSpeech(getLatestRms: () => number): void;
+export function startSpeech(getSpellVolume: () => number): void;
 export function stopSpeech(): void;
 ```
 
@@ -281,7 +283,7 @@ const emittedIndices = new Set<number>(); // tracks result indices already emitt
 **Start-up sequence:**
 
 ```typescript
-function startSpeech(getLatestRms: () => number): void {
+function startSpeech(getSpellVolume: () => number): void {
   const Ctor = window.SpeechRecognition ?? window.webkitSpeechRecognition;
   if (!Ctor) {
     eventBus.emit({ type: 'SENSOR_LOST', sensor: 'mic',
@@ -304,7 +306,7 @@ function startSpeech(getLatestRms: () => number): void {
         type: 'SPELL_SPOKEN',
         spell: match.spellId,
         confidence: match.confidence,
-        volume: getLatestRms(),
+        volume: getSpellVolume(), // peak rms over ~1.5 s, not the silence after
       });
     }
   };
@@ -342,7 +344,7 @@ function stopSpeech(): void {
 
 ### 4. `micAdapter.ts` — Web Audio Volume Adapter
 
-**Responsibilities:** Own the `getUserMedia` stream and `AnalyserNode`, poll at ≤10 Hz, emit `VOLUME`, expose `getLatestRms()` for the speech adapter.
+**Responsibilities:** Own the `getUserMedia` stream and `AnalyserNode`, poll at ≤10 Hz, emit `VOLUME`, keep a fixed-size ring buffer of recent rms (`rmsHistory.ts`, no allocation per sample), expose `getLatestRms()` and `getPeakRms(windowMs)`; the peak is used for `SPELL_SPOKEN.volume`.
 
 **Exports:**
 
@@ -350,6 +352,7 @@ function stopSpeech(): void {
 export async function startMic(): Promise<void>;
 export function stopMic(): void;
 export function getLatestRms(): number;
+export function getPeakRms(windowMs: number): number; // highest rms in the last windowMs, [0, 1]
 ```
 
 **Start-up sequence:**
@@ -418,9 +421,9 @@ export async function startVoice(): Promise<void> {
   // and resume a suspended mic (getMicState() === 'suspended').
   const plan = planVoiceStart(started, getMicState(), getSpeechState());
   started = true;
-  if (plan.startMic) await startMic();           // mic first — getLatestRms() is live from here
+  if (plan.startMic) await startMic();           // mic first — rms history is filling from here
   else if (plan.resumeMic) await resumeMic();    // resume() then SENSOR_LOST 'AudioContext <state>' if still not running
-  if (plan.startSpeech) startSpeech(getLatestRms); // speech second — attaches live rms callback
+  if (plan.startSpeech) startSpeech(() => getPeakRms(SPELL_VOLUME_WINDOW_MS)); // 1500 ms peak as spell volume
 }
 
 export function stopVoice(): void {
@@ -597,5 +600,5 @@ fc.assert(fc.property(
 | `spellMatcher.ts` | `src/input/events.ts` (types), `src/config/spells.ts` | DOM, Web Audio, `eventBus` instance, Three.js |
 | `volumeClassifier.ts` | `src/config/constants.ts` | DOM, Web Audio, `eventBus` instance, Three.js |
 | `speechAdapter.ts` | `spellMatcher.ts`, `src/input/events.ts`, `eventBus` | Three.js, game state, `src/game/`, `src/render/` |
-| `micAdapter.ts` | `volumeClassifier.ts`, `src/input/events.ts`, `eventBus` | Three.js, game state, `src/game/`, `src/render/` |
+| `micAdapter.ts` | `volumeClassifier.ts`, `rmsHistory.ts`, `src/input/events.ts`, `eventBus` | Three.js, game state, `src/game/`, `src/render/` |
 | `voiceController.ts` | `speechAdapter.ts`, `micAdapter.ts` | Three.js, game state, `src/main.ts` |

@@ -101,7 +101,8 @@ The spell matcher and volume classifier are pure functions with no browser-API d
 1. THE Mic_Adapter SHALL request a microphone stream via `getUserMedia({ audio: true, video: false })` and pipe it through a Web Audio `AnalyserNode` with an FFT size of 2048.
 2. WHILE the microphone stream is active, THE Mic_Adapter SHALL sample the `AnalyserNode` time-domain data at most 10 times per second and pass each buffer to the Volume_Classifier.
 3. WHILE the microphone stream is active, THE Mic_Adapter SHALL emit `VOLUME { rms, isShouting }` on `eventBus` for every sample, at most 10 times per second.
-4. THE Mic_Adapter SHALL expose a `getLatestRms(): number` function returning the most recent normalised RMS value so the Speech_Adapter can attach it to `SPELL_SPOKEN` events.
+4. THE Mic_Adapter SHALL expose `getLatestRms(): number` (the most recent normalised RMS) and `getPeakRms(windowMs): number` (the highest normalised RMS in `[0, 1]` over the last `windowMs`, or 0 if none). It SHALL keep recent RMS samples in a fixed-size ring buffer with no allocation per sample; the buffer and peak query SHALL be a pure, unit-tested module (`src/input/voice/rmsHistory.ts`).
+4a. THE `volume` of every `SPELL_SPOKEN` event SHALL be the peak RMS over the utterance, `getPeakRms(~1500 ms)`, not the latest RMS: Chrome finalises a speech result after the speaker has stopped, so the latest rms at that moment is silence (~0).
 5. IF `getUserMedia` rejects (permission denied or hardware error), THEN THE Mic_Adapter SHALL emit `SENSOR_LOST { sensor: 'mic', reason: <error message> }` on `eventBus`.
 6. WHEN `stopVoice()` is called, THE Mic_Adapter SHALL stop all audio tracks and disconnect the `AnalyserNode` to release the microphone.
 
@@ -113,7 +114,7 @@ The spell matcher and volume classifier are pure functions with no browser-API d
 
 #### Acceptance Criteria
 
-1. THE Voice_Controller SHALL export `startVoice(): Promise<void>` that first awaits `startMic()` so that `getLatestRms()` is live, then calls `startSpeech(getLatestRms)`. Both adapters handle their own errors by emitting `SENSOR_LOST` and returning without throwing; `startVoice()` always resolves.
+1. THE Voice_Controller SHALL export `startVoice(): Promise<void>` that first awaits `startMic()` so that the RMS history is filling, then calls `startSpeech(spellVolume)`, where `spellVolume` returns `getPeakRms(SPELL_VOLUME_WINDOW_MS)` (1500 ms). Both adapters handle their own errors by emitting `SENSOR_LOST` and returning without throwing; `startVoice()` always resolves.
 2. THE Voice_Controller SHALL export `stopVoice(): void` that stops both the Speech_Adapter and the Mic_Adapter, releasing all browser resources (microphone stream, recognition instance).
 3. WHEN `startVoice()` is called and the microphone permission is denied, THE Voice_Controller SHALL emit `SENSOR_LOST { sensor: 'mic', reason: <error message> }` and resolve (not reject) the promise, leaving the keyboard fallback active.
 4. WHEN `startVoice()` is called and `SpeechRecognition` is unsupported, THE Voice_Controller SHALL emit `SENSOR_LOST { sensor: 'mic', reason: 'SpeechRecognition not supported' }` and resolve, leaving the keyboard fallback active.
