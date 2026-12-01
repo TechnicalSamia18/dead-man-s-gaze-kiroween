@@ -87,4 +87,14 @@
 - [✓] Web Speech adapter
 - [✓] Mic volume adapter
 - [✓] Voice controller lifecycle
+- [✓] Live test on `sensors.html` with a real webcam and mic: blink, double blink,
+  long close, head yaw and spells ("begone", "ignite") all work; calibration adapts
+  to the player (blinkThreshold 0.249 from 45 open samples and 3 peaks)
+- [✓] Fixes from live testing: speech errors, voice recovery, suspended AudioContext,
+  dropped spells after a restart, calibration import cycle, baseline-relative
+  calibration, IDLE phase, sensors.html diagnostics and last-heard line
+- [ ] "silence" recognition: tune `KNOWN_VARIANTS` from the Last heard line
+- [ ] `SHOUT_RMS_THRESHOLD` to 0.3 (Samia, `src/config/constants.ts`)
+- [ ] Audio engine (waiting for Samia's confirmation)
 - [ ] Integration with the World lane
+- Total: 107 tests passing (`npm test`), `npm run typecheck` clean

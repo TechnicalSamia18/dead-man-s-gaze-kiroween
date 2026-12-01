@@ -12,6 +12,7 @@
 
 import { eventBus } from '../events';
 import { matchSpell } from './spellMatcher';
+import type { SpellMatch } from './spellMatcher';
 import { isFatalSpeechError } from './speechErrors';
 import type { SpeechState } from './voiceStartPlan';
 
@@ -22,6 +23,7 @@ interface SpeechAlternativeLike {
 }
 interface SpeechResultLike {
   readonly [index: number]: SpeechAlternativeLike | undefined;
+  readonly isFinal?: boolean;
 }
 interface SpeechResultEventLike {
   readonly resultIndex: number;
@@ -52,6 +54,28 @@ let stopping = false;
 /** Result indices that have already produced a SPELL_SPOKEN emission (this session). */
 const emittedIndices = new Set<number>();
 let state: SpeechState = 'idle';
+
+// ── Dev-only transcript tap (not part of the eventBus contract) ──────────────
+
+/** One speech recognition result as heard, for tuning KNOWN_VARIANTS. */
+export interface HeardTranscript {
+  transcript: string;
+  isFinal: boolean;
+  /** The spell it matched, or null. Always null when alreadyCast is true. */
+  match: SpellMatch | null;
+  /** True if this result index already cast a spell, so it was not re-matched. */
+  alreadyCast: boolean;
+}
+
+let transcriptListener: ((heard: HeardTranscript) => void) | null = null;
+
+/**
+ * Dev tools only: receive every recognition result (interim and final) with its
+ * match outcome. Pass null to remove. Does not affect SPELL_SPOKEN emission.
+ */
+export function setTranscriptListener(listener: ((heard: HeardTranscript) => void) | null): void {
+  transcriptListener = listener;
+}
 
 /** Current lifecycle state; voiceController uses it to recover after a fatal error. */
 export function getSpeechState(): SpeechState {
@@ -84,10 +108,19 @@ export function startSpeech(getLatestRms: () => number): void {
   instance.lang = 'en-US';
 
   instance.onresult = (event) => {
-    if (emittedIndices.has(event.resultIndex)) return;
-    const transcript = event.results[event.resultIndex]?.[0]?.transcript;
+    const result = event.results[event.resultIndex];
+    const transcript = result?.[0]?.transcript;
+    const isFinal = result?.isFinal === true;
+    if (emittedIndices.has(event.resultIndex)) {
+      // Already cast for this result: don't re-match (spec 3.2), just report it.
+      if (transcript !== undefined) {
+        transcriptListener?.({ transcript, isFinal, match: null, alreadyCast: true });
+      }
+      return;
+    }
     if (transcript === undefined) return;
     const match = matchSpell(transcript);
+    transcriptListener?.({ transcript, isFinal, match, alreadyCast: false });
     if (match !== null) {
       emittedIndices.add(event.resultIndex);
       eventBus.emit({
