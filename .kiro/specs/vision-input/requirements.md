@@ -22,6 +22,8 @@
 **When** the browser loads and `startVision()` is called,
 **the system shall** load the FaceLandmarker model from `/models/face_landmarker.task` using `@mediapipe/tasks-vision` in VIDEO mode with GPU delegate and automatic CPU fallback.
 
+**The system shall** load the MediaPipe WASM runtime locally from `/mediapipe/wasm` (`FilesetResolver.forVisionTasks('/mediapipe/wasm')`), never from a CDN, for privacy and offline use. The files are copied from `node_modules/@mediapipe/tasks-vision/wasm` into `public/mediapipe/wasm` by `npm run copy-wasm`, which runs before `dev` and `build`, so the runtime always matches the installed package version. The copied files are generated, not committed (`.gitignore`).
+
 **When** the model file cannot be fetched or FaceLandmarker construction throws,
 **the system shall** emit `SENSOR_LOST { sensor: 'camera', reason: <error message> }` on `eventBus` and leave the keyboard fallback active.
 

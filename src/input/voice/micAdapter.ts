@@ -9,10 +9,13 @@
 
 import { eventBus } from '../events';
 import { classifyVolume } from './volumeClassifier';
+import { clearRmsHistory, createRmsHistory, peakRms, pushRms } from './rmsHistory';
 import type { MicState } from './voiceStartPlan';
 
 const POLL_INTERVAL_MS = 100; // ≤ 10 Hz
 const FFT_SIZE = 2048;
+/** Recent rms samples kept for getPeakRms(): 32 × 100 ms ≈ 3.2 s of history. */
+const RMS_HISTORY_CAPACITY = 32;
 /** How long to wait for AudioContext.resume() before reporting its state. */
 const RESUME_TIMEOUT_MS = 1000;
 
@@ -21,6 +24,8 @@ let audioContext: AudioContext | null = null;
 let analyser: AnalyserNode | null = null;
 let intervalId: ReturnType<typeof setInterval> | null = null;
 let latestRms = 0;
+/** Allocated once; each poll overwrites a slot (no allocation per sample). */
+const rmsHistory = createRmsHistory(RMS_HISTORY_CAPACITY);
 let state: MicState = 'idle';
 
 /** Current lifecycle state; voiceController uses it to recover after a failure. */
@@ -65,6 +70,7 @@ export async function startMic(): Promise<void> {
     node.getFloatTimeDomainData(buffer);
     const { rms, isShouting } = classifyVolume(buffer);
     latestRms = rms;
+    pushRms(rmsHistory, performance.now(), rms);
     eventBus.emit({ type: 'VOLUME', rms, isShouting });
   }, POLL_INTERVAL_MS);
   state = ctx.state === 'running' ? 'running' : 'suspended';
@@ -116,7 +122,18 @@ export function stopMic(): void {
   stream?.getTracks().forEach((track) => track.stop());
   stream = null;
   state = 'idle';
+  clearRmsHistory(rmsHistory);
   latestRms = 0;
+}
+
+/**
+ * Highest normalised rms in [0, 1] over the last `windowMs` (0 if no samples).
+ * Used for SPELL_SPOKEN.volume: Chrome finalises a result after the speaker
+ * stops, so the latest rms at that moment is silence, not the spoken spell.
+ * At most ~3.2 s of history is kept.
+ */
+export function getPeakRms(windowMs: number): number {
+  return peakRms(rmsHistory, performance.now(), windowMs);
 }
 
 /** Most recent normalised RMS in [0, 1]; 0 before the first sample. */

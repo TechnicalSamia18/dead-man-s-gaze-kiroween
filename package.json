@@ -4,7 +4,10 @@
   "description": "Browser-based survival horror game controlled by eyes and voice — Kiroween 2026",
   "type": "module",
   "scripts": {
+    "copy-wasm": "node scripts/copy-mediapipe-wasm.mjs",
+    "predev": "npm run copy-wasm",
     "dev": "vite",
+    "prebuild": "npm run copy-wasm",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",

@@ -131,3 +131,19 @@ steering, MCP, property-based testing, powers.
   open samples and 3 peaks, and blinks fire reliably afterwards with no false
   triggers. This closes the calibration investigation: the import cycle stopped
   samples arriving, then detecting closures with the default 0.5 missed low blinks.
+
+## 2026-12-01 (silence and spell volume)
+- Live test: "silence" is now recognised (SPELL_SPOKEN silence, confidence 1) with
+  no KNOWN_VARIANTS change; it most likely failed earlier because of the
+  dropped-spells-after-restart bug.
+- Live test: spell volume was ~0 because results arrive after the speaker stops;
+  switched to peak rms over the utterance.
+
+## 2026-12-01 (network retry, local MediaPipe)
+- Found live: SENSOR_LOST "mic network" killed voice for good after one network
+  blip (Web Speech runs on Google's servers). "network" is now transient: retry
+  after 1 s, then 2 s, and only the 3rd consecutive failure reports SENSOR_LOST;
+  any result, or a 'no-speech' (which proves the service is reachable), resets the count.
+- MediaPipe WASM now loads locally from /mediapipe/wasm, copied from node_modules by
+  `npm run copy-wasm` (before dev and build). Nothing loads from jsdelivr anymore;
+  the old CDN path was also version 0.10.14 while 1.2.3 is installed.
