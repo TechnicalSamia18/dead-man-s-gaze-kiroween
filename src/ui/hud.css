@@ -1,0 +1,457 @@
+#hud {
+  --hud-ink: #c9d3dd;
+  --hud-dim: rgba(201, 211, 221, 0.35);
+  --hud-fear: #f43f5e;
+  --hud-lantern: #ff9d42;
+  --hud-spectral: #6ee7b7;
+  --hud-sight: #a5b4fc;
+
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  color: var(--hud-ink);
+  font-family: 'Georgia', 'Times New Roman', serif;
+  letter-spacing: 0.08em;
+  user-select: none;
+}
+
+/* ── Wards (top-left) ───────────────────────────────────── */
+.hud-wards {
+  position: absolute;
+  top: 20px;
+  left: 24px;
+  display: flex;
+  gap: 8px;
+  font-size: 22px;
+}
+.hud-ward {
+  color: var(--hud-dim);
+  transition:
+    color 0.6s,
+    text-shadow 0.6s,
+    transform 0.6s;
+}
+.hud-ward.sealed {
+  color: var(--hud-spectral);
+  text-shadow: 0 0 10px var(--hud-spectral);
+  transform: scale(1.1);
+}
+
+/* ── Eye indicator (top-centre) ─────────────────────────── */
+.hud-eye {
+  position: absolute;
+  top: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 56px;
+  height: 30px;
+}
+.hud-eye svg {
+  position: absolute;
+  inset: 0;
+  display: none;
+  fill: none;
+  stroke: var(--hud-ink);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+}
+.hud-eye[data-eye='open'] .eye-open,
+.hud-eye[data-eye='closed'] .eye-closed,
+.hud-eye[data-eye='sight'] .eye-sight {
+  display: block;
+}
+.hud-eye .eye-sight {
+  stroke: var(--hud-sight);
+  filter: drop-shadow(0 0 6px var(--hud-sight));
+}
+
+/* ── Fear meter (top-right, vertical) ───────────────────── */
+.hud-fear {
+  position: absolute;
+  top: 20px;
+  right: 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--hud-dim);
+}
+.hud-fear-track {
+  position: relative;
+  width: 8px;
+  height: 140px;
+  border: 1px solid var(--hud-dim);
+  border-radius: 4px;
+  overflow: hidden;
+}
+.hud-fear-fill {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to top, #7f1d1d, var(--hud-fear));
+  transform-origin: bottom;
+  transform: scaleY(0);
+  transition: transform 0.25s linear;
+}
+.hud-fear.panic .hud-fear-track {
+  animation: hud-heartbeat 0.9s ease-in-out infinite;
+  box-shadow: 0 0 12px var(--hud-fear);
+}
+
+/* ── Lantern fuel (bottom-left) ─────────────────────────── */
+.hud-fuel {
+  position: absolute;
+  bottom: 24px;
+  left: 24px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 11px;
+  color: var(--hud-dim);
+}
+.hud-fuel-track {
+  width: 120px;
+  height: 6px;
+  border: 1px solid var(--hud-dim);
+  border-radius: 3px;
+  overflow: hidden;
+}
+.hud-fuel-fill {
+  width: 100%;
+  height: 100%;
+  background: var(--hud-lantern);
+  box-shadow: 0 0 8px var(--hud-lantern);
+  transform-origin: left;
+  transition: transform 0.25s linear;
+}
+
+/* ── Spell caption (bottom-centre) ──────────────────────── */
+.hud-caption {
+  position: absolute;
+  bottom: 64px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 34px;
+  letter-spacing: 0.4em;
+  opacity: 0;
+  white-space: nowrap;
+}
+.hud-caption.show {
+  animation: hud-caption 1.5s ease-out forwards;
+}
+
+/* ── Boss staring-contest ring (centre-top) ─────────────── */
+.hud-boss {
+  position: absolute;
+  top: 70px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+.hud-boss.active {
+  display: flex;
+}
+.hud-boss svg {
+  width: 84px;
+  height: 84px;
+  transform: rotate(-90deg);
+}
+.hud-boss-track {
+  fill: none;
+  stroke: rgba(232, 240, 255, 0.15);
+  stroke-width: 4;
+}
+.hud-boss-ring {
+  fill: none;
+  stroke: #e8f0ff;
+  stroke-width: 4;
+  stroke-linecap: round;
+  filter: drop-shadow(0 0 6px #e8f0ff);
+}
+.hud-boss-secs {
+  margin-top: -58px;
+  margin-bottom: 30px;
+  font-size: 24px;
+}
+.hud-boss-shield {
+  font-size: 12px;
+  color: var(--hud-dim);
+}
+.hud-boss-shield.broken {
+  color: var(--hud-fear);
+}
+
+/* ── End message ────────────────────────────────────────── */
+.hud-end {
+  position: absolute;
+  inset: 0;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  gap: 14px;
+  font-size: 40px;
+  letter-spacing: 0.2em;
+  text-align: center;
+  background: radial-gradient(ellipse at center, transparent 20%, rgba(0, 0, 0, 0.85) 75%);
+  animation: hud-fade-in 2.5s ease-out;
+}
+.hud-end.show {
+  display: flex;
+}
+.hud-end.defeat {
+  color: var(--hud-fear);
+}
+.hud-end.win {
+  color: #fde68a;
+}
+.hud-end small {
+  font-size: 14px;
+  letter-spacing: 0.15em;
+  color: var(--hud-dim);
+}
+
+@keyframes hud-heartbeat {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  15% {
+    transform: scale(1.12);
+  }
+  30% {
+    transform: scale(1);
+  }
+  45% {
+    transform: scale(1.08);
+  }
+}
+@keyframes hud-caption {
+  0% {
+    opacity: 0;
+    letter-spacing: 0.2em;
+  }
+  15% {
+    opacity: 1;
+  }
+  70% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    letter-spacing: 0.6em;
+  }
+}
+@keyframes hud-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (max-width: 600px) {
+  .hud-caption {
+    font-size: 22px;
+  }
+  .hud-end {
+    font-size: 26px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hud-fear.panic .hud-fear-track,
+  .hud-caption.show,
+  .hud-end {
+    animation-duration: 0.01s;
+  }
+  .hud-caption.show {
+    opacity: 1;
+    animation: none;
+  }
+}
+
+/* ── Title over the closed gate ─────────────────────────── */
+.title-screen {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 0 16px;
+  pointer-events: none;
+  color: #d9dccf;
+  font-family: 'Georgia', 'Times New Roman', serif;
+  text-align: center;
+  background: radial-gradient(ellipse at center, transparent 30%, rgba(0, 0, 0, 0.7) 85%);
+  transition: opacity 2s ease;
+  z-index: 10;
+}
+.title-screen.gone {
+  opacity: 0;
+}
+.title-screen h1 {
+  font-size: clamp(36px, 7vw, 76px);
+  font-weight: normal;
+  letter-spacing: 0.18em;
+  text-shadow: 0 0 24px rgba(110, 231, 183, 0.35);
+}
+.title-tag {
+  font-style: italic;
+  letter-spacing: 0.1em;
+  color: rgba(217, 220, 207, 0.7);
+}
+.title-prompt {
+  margin-top: 34px;
+  font-size: 15px;
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+  animation: title-pulse 2.4s ease-in-out infinite;
+}
+.title-keys {
+  position: absolute;
+  bottom: 28px;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  color: rgba(217, 220, 207, 0.45);
+}
+@keyframes title-pulse {
+  0%, 100% { opacity: 0.35; }
+  50% { opacity: 1; }
+}
+
+/* HUD stays hidden until you are inside the gate */
+#hud.hud-hidden > :not(.title-screen) {
+  opacity: 0;
+}
+#hud > * {
+  transition: opacity 1.2s ease;
+}
+
+/* ── Calibration whisper (after the gate slams) ─────────── */
+.calibration-whisper {
+  position: fixed;
+  left: 50%;
+  bottom: 18%;
+  transform: translateX(-50%);
+  max-width: min(720px, calc(100vw - 32px));
+  color: #d9dccf;
+  font-family: 'Georgia', 'Times New Roman', serif;
+  font-size: clamp(16px, 2.4vw, 24px);
+  font-style: italic;
+  letter-spacing: 0.06em;
+  text-align: center;
+  text-shadow: 0 0 14px rgba(0, 0, 0, 0.9);
+  opacity: 0;
+  pointer-events: none;
+  z-index: 10;
+}
+.calibration-whisper.show {
+  animation: whisper-in 1.4s ease forwards;
+}
+.calibration-whisper.gone {
+  opacity: 0 !important;
+  transition: opacity 1.2s ease;
+}
+@keyframes whisper-in {
+  from { opacity: 0; filter: blur(4px); }
+  to { opacity: 1; filter: blur(0); }
+}
+
+/* ── End screens (src/ui/menus.ts) ──────────────────────── */
+.end-screen {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding: 0 16px;
+  text-align: center;
+  font-family: 'Georgia', 'Times New Roman', serif;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  z-index: 12;
+}
+.end-screen.show {
+  visibility: visible;
+  animation: end-in 3s ease forwards;
+}
+.end-title {
+  font-size: clamp(28px, 5vw, 56px);
+  font-weight: normal;
+  letter-spacing: 0.12em;
+}
+.end-line {
+  max-width: 640px;
+  font-style: italic;
+  font-size: clamp(15px, 2vw, 19px);
+  opacity: 0.8;
+}
+.end-prompt {
+  margin-top: 30px;
+  font-size: 13px;
+  letter-spacing: 0.25em;
+  text-transform: uppercase;
+  opacity: 0;
+  transition: opacity 1.5s ease;
+}
+.end-screen.prompt .end-prompt {
+  opacity: 0.75;
+  animation: title-pulse 2.4s ease-in-out infinite;
+}
+
+/* Dawn: warm, soft — the scene behind brightens */
+.end-screen.win {
+  color: #fff1dc;
+  text-shadow: 0 0 22px rgba(255, 190, 130, 0.6);
+  background: radial-gradient(ellipse at 50% 35%, rgba(255, 200, 150, 0.12), transparent 70%);
+}
+
+/* Defeat: the dark closes in, then the eyes open */
+.end-screen.defeat {
+  color: #e6c6cc;
+  background: #000;
+}
+.end-screen.defeat .end-title {
+  color: var(--hud-fear, #f43f5e);
+}
+.end-eyes {
+  display: none;
+  gap: 46px;
+  margin-bottom: 40px;
+}
+.end-screen.defeat .end-eyes {
+  display: flex;
+}
+.end-eyes span {
+  width: 14px;
+  height: 7px;
+  border-radius: 50%;
+  background: #f1f6ff;
+  box-shadow: 0 0 14px 4px rgba(220, 235, 255, 0.85);
+  opacity: 0;
+  animation: eyes-open 1.6s ease 2.2s forwards;
+}
+@keyframes end-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes eyes-open {
+  0% { opacity: 0; transform: scaleY(0.1); }
+  60% { opacity: 1; transform: scaleY(0.1); }
+  100% { opacity: 1; transform: scaleY(1); }
+}
+.hud-caption.fizzle {
+  font-size: 17px;
+  font-style: italic;
+  letter-spacing: 0.12em;
+}

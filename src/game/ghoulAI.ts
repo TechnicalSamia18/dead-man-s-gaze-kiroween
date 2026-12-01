@@ -127,14 +127,26 @@ export function applyGhoulEvent(
 }
 
 /**
- * Continuous per-frame tick — handles Grave Sight creep and silenced expiry.
+ * Peripheral creep (FR-2.5): with eyes open, stones and decoys outside the
+ * ±40° gaze cone still inch forward — far slower than when your eyes are shut.
+ * Covering your flanks means turning your head.
+ */
+export const GHOUL_PERIPHERAL_CREEP_SPEED = 0.12; // m/s
+
+/**
+ * Continuous per-frame tick — creep and silence expiry.
+ *
+ * Eyes shut (Grave Sight): everything creeps at the long-close rate — nothing
+ * is held by your gaze, and Whisper-Hounds hunt unless SILENCEd.
+ * Eyes open: only stones/decoys outside the gaze cone creep, slowly.
  */
 export function tickGhouls(
   ghouls: readonly GhoulState[],
   deltaSeconds: number,
   headYaw: number,
+  eyesClosed: boolean,
+  now: number,
 ): GhoulState[] {
-  const now = Date.now();
   return ghouls.map((g) => {
     let next = g;
 
@@ -143,22 +155,20 @@ export function tickGhouls(
       next = { ...next, silenced: false };
     }
 
-    // Grave Sight creep — all archetypes creep slowly (not while stunned)
-    if (g.stunnedUntil <= now) {
-      // Weeping Stones only creep if NOT in gaze cone
-      if (
-        g.archetype === 'WEEPING_STONE' ||
-        g.archetype === 'HOLLOW_DECOY'
-      ) {
-        if (!isInGazeCone(g.angleFromPlayer, headYaw)) {
-          next = { ...next, distance: Math.max(0, g.distance - GHOUL_LONG_CLOSE_CREEP_SPEED * deltaSeconds) };
-        }
-      } else if (g.archetype === 'WHISPER_HOUND' && !g.silenced) {
-        // Whisper-Hounds always creep during Grave Sight
-        next = { ...next, distance: Math.max(0, g.distance - GHOUL_LONG_CLOSE_CREEP_SPEED * deltaSeconds) };
-      }
+    if (g.stunnedUntil > now) return next; // stunned ghouls never move
+
+    let speed = 0;
+    if (g.archetype === 'WHISPER_HOUND') {
+      if (eyesClosed && !next.silenced) speed = GHOUL_LONG_CLOSE_CREEP_SPEED;
+    } else if (eyesClosed) {
+      speed = GHOUL_LONG_CLOSE_CREEP_SPEED;
+    } else if (!isInGazeCone(g.angleFromPlayer, headYaw)) {
+      speed = GHOUL_PERIPHERAL_CREEP_SPEED;
     }
 
+    if (speed > 0) {
+      next = { ...next, distance: Math.max(0, next.distance - speed * deltaSeconds) };
+    }
     return next;
   });
 }

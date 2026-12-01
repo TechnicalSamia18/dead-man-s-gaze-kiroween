@@ -6,31 +6,38 @@
  */
 
 import type { GameEvent, SpellId } from '../input/events';
+import { SPELLS } from '../config/spells';
 import {
   BLINK_MAX_MS,
-  DOUBLE_BLINK_WINDOW_MS,
   TOTAL_WARDS,
   SPELL_COOLDOWN_MS,
   BOSS_STARE_DURATION_MS,
-  BOSS_MAX_BLINKS,
   LANTERN_FUEL_MAX,
   LANTERN_FUEL_REGEN_PER_SECOND,
   LANTERN_IGNITE_COST,
   FEAR_MIN,
-  FEAR_MAX,
   FEAR_SILENCE_REDUCTION,
   ZONE_SAFE_RADIUS,
   HEAD_YAW_MIN_RAD,
   HEAD_YAW_MAX_RAD,
+  GAZE_CONE_HALF_ANGLE_RAD,
 } from '../config/constants';
-import { applyGhoulEvent, spawnWave, tickGhouls } from './ghoulAI';
+import { applyGhoulEvent, applySilence, spawnWave, tickGhouls } from './ghoulAI';
 import { updateFear } from './fearSystem';
+import { enterBoss, bossBlink, tickBoss } from './bossFight';
 import type { GhoulState } from './ghoulAI';
 
 // ── Types ─────────────────────────────────────────────────────────────────
 
 export type GamePhase = 'TITLE' | 'CALIBRATION' | 'PLAY' | 'BOSS' | 'WIN' | 'DEFEAT';
 export type EyeState = 'OPEN' | 'CLOSED' | 'GRAVE_SIGHT';
+export type DefeatCause = 'REACHED' | 'WARDEN';
+export type FizzleReason = 'COOLDOWN' | 'NO_FUEL' | 'NO_TARGET';
+
+/** SILENCE keeps Whisper-Hounds suppressed this long. */
+export const SILENCE_DURATION_MS = 8000;
+/** After the end screen appears, how long before a double-blink can restart. */
+export const RESTART_DELAY_MS = 2500;
 
 export interface GameState {
   readonly phase: GamePhase;
@@ -43,16 +50,29 @@ export interface GameState {
   readonly ghouls: readonly GhoulState[];
   readonly spellCooldownUntil: number;
   readonly lastBlinkAt: number;
+  /** When the stare begins (the Warden rises before this). null outside the boss. */
   readonly bossTimerStart: number | null;
   readonly bossTimerRemaining: number;
   readonly bossBlinkCount: number;
+  /** When the Warden last surged at you (first blink in the stare). 0 = never. */
+  readonly bossSurgeAt: number;
   /** Active spell effect currently showing (cleared by renderer after display) */
   readonly activeSpell: SpellId | null;
   readonly activeSpellAt: number;
+  /** Last spell that did nothing, and why — for HUD/audio feedback. */
+  readonly spellFizzle: FizzleReason | null;
+  readonly spellFizzleAt: number;
   /** True while LONG_CLOSE is active */
   readonly graveSightActive: boolean;
   /** Stun timer: timestamp until IGNITE stun expires on all ghouls */
   readonly igniteStunUntil: number;
+  /** Timestamp until which REVEAL keeps ghouls and sigils outlined */
+  readonly revealUntil: number;
+  /** Mic currently above the shout threshold (edge-detects shouts). */
+  readonly shouting: boolean;
+  /** When WIN or DEFEAT happened. 0 while playing. */
+  readonly endedAt: number;
+  readonly defeatCause: DefeatCause | null;
 }
 
 export function initialState(): GameState {
@@ -70,18 +90,27 @@ export function initialState(): GameState {
     bossTimerStart: null,
     bossTimerRemaining: BOSS_STARE_DURATION_MS,
     bossBlinkCount: 0,
+    bossSurgeAt: 0,
     activeSpell: null,
     activeSpellAt: 0,
+    spellFizzle: null,
+    spellFizzleAt: 0,
     graveSightActive: false,
     igniteStunUntil: 0,
+    revealUntil: 0,
+    shouting: false,
+    endedAt: 0,
+    defeatCause: null,
   };
 }
 
 // ── Main transition function ───────────────────────────────────────────────
 
 export function applyEvent(state: GameState, event: GameEvent): GameState {
-  // Dead or won — no more transitions
-  if (!state.isAlive || state.phase === 'WIN') return state;
+  // The run is over: only a double-blink (keep the vigil again) does anything.
+  if (state.phase === 'WIN' || state.phase === 'DEFEAT') {
+    return event.type === 'DOUBLE_BLINK' ? restartVigil(state, event.timestamp) : state;
+  }
 
   switch (event.type) {
     case 'DOUBLE_BLINK':
@@ -91,7 +120,7 @@ export function applyEvent(state: GameState, event: GameEvent): GameState {
       return handleBlink(state, event.timestamp, event.durationMs);
 
     case 'LONG_CLOSE':
-      return handleLongClose(state, event.active, event.durationMs);
+      return handleLongClose(state, event.active, Date.now());
 
     case 'HEAD_YAW':
       return handleHeadYaw(state, event.angleRad);
@@ -100,7 +129,7 @@ export function applyEvent(state: GameState, event: GameEvent): GameState {
       return handleSpell(state, event.spell, event.volume, Date.now());
 
     case 'VOLUME':
-      return handleVolume(state, event.rms, event.isShouting);
+      return handleVolume(state, event.isShouting);
 
     case 'CALIBRATION_DONE':
       return handleCalibrationDone(state);
@@ -116,10 +145,10 @@ export function applyEvent(state: GameState, event: GameEvent): GameState {
 
 /**
  * Call once per frame with delta time in seconds.
- * Handles continuous time-based updates: lantern fuel regen, boss timer, fear decay.
+ * Handles continuous time-based updates: lantern fuel regen, creep, fear decay, boss timer.
  */
 export function tickState(state: GameState, deltaSeconds: number, nowMs: number): GameState {
-  if (!state.isAlive || state.phase === 'WIN') return state;
+  if (state.phase === 'WIN' || state.phase === 'DEFEAT') return state;
 
   let next = { ...state };
 
@@ -131,30 +160,25 @@ export function tickState(state: GameState, deltaSeconds: number, nowMs: number)
     );
   }
 
-  // Fear decay (only during PLAY)
   if (next.phase === 'PLAY') {
-    next = { ...next, ...updateFear(next, { type: 'TICK', deltaSeconds }) };
-
-    // Tick ghoul continuous movement (Grave Sight creep)
-    if (next.graveSightActive) {
-      const updatedGhouls = tickGhouls(next.ghouls, deltaSeconds, next.headYaw);
-      next = { ...next, ghouls: updatedGhouls };
-      // Check defeat after ghoul tick
-      if (updatedGhouls.some((g) => g.distance <= ZONE_SAFE_RADIUS)) {
-        return { ...next, isAlive: false, phase: 'DEFEAT' };
-      }
+    // Fear bleeds away — but never while you are blind in Grave Sight.
+    if (!next.graveSightActive) {
+      next = { ...next, ...updateFear(next, { type: 'TICK', deltaSeconds }) };
     }
+
+    // Creep: everything while your eyes are shut, flanks while they're open.
+    const ghouls = tickGhouls(
+      next.ghouls,
+      deltaSeconds,
+      next.headYaw,
+      next.graveSightActive,
+      nowMs,
+    );
+    next = withDefeatCheck({ ...next, ghouls }, nowMs);
   }
 
-  // Boss timer countdown
-  if (next.phase === 'BOSS' && next.bossTimerStart !== null) {
-    const elapsed = nowMs - next.bossTimerStart;
-    const remaining = Math.max(0, BOSS_STARE_DURATION_MS - elapsed);
-    next = { ...next, bossTimerRemaining: remaining };
-
-    if (remaining <= 0) {
-      return { ...next, phase: 'WIN' };
-    }
+  if (next.phase === 'BOSS') {
+    next = tickBoss(next, nowMs);
   }
 
   // Clear active spell display after its show window
@@ -173,9 +197,9 @@ function handleDoubleBlink(state: GameState, timestamp: number): GameState {
     return { ...state, phase: 'CALIBRATION' };
   }
   // During PLAY: suppressed — does not double-advance ghouls
-  // During BOSS: treat as a blink
+  // During BOSS: your eyes closed twice — that is a blink
   if (state.phase === 'BOSS') {
-    return handleBlink(state, timestamp, 150);
+    return bossBlink(state, timestamp);
   }
   return state;
 }
@@ -187,44 +211,36 @@ function handleBlink(state: GameState, timestamp: number, durationMs: number): G
   // Blink too long = LONG_CLOSE, handled separately
   if (durationMs > BLINK_MAX_MS) return state;
 
-  // ── BOSS phase blink ──
-  if (state.phase === 'BOSS') {
-    const newBlinkCount = state.bossBlinkCount + 1;
-    if (newBlinkCount > BOSS_MAX_BLINKS) {
-      return { ...state, isAlive: false, phase: 'DEFEAT', bossBlinkCount: newBlinkCount };
-    }
-    return { ...state, bossBlinkCount: newBlinkCount };
-  }
+  if (state.phase === 'BOSS') return bossBlink(state, timestamp);
 
   // ── PLAY phase blink ──
   const updatedGhouls = applyGhoulEvent(state.ghouls, 'BLINK', state);
-  const defeat = updatedGhouls.some((g) => g.distance <= ZONE_SAFE_RADIUS);
-
   const fearUpdate = updateFear(state, {
     type: 'BLINK',
     timestamp,
     lastBlinkAt: state.lastBlinkAt,
   });
 
-  return {
-    ...state,
-    ...fearUpdate,
-    ghouls: updatedGhouls,
-    eyeState: 'OPEN',
-    lastBlinkAt: timestamp,
-    isAlive: !defeat,
-    phase: defeat ? 'DEFEAT' : state.phase,
-  };
+  return withDefeatCheck(
+    {
+      ...state,
+      ...fearUpdate,
+      ghouls: updatedGhouls,
+      eyeState: 'OPEN',
+      lastBlinkAt: timestamp,
+    },
+    timestamp,
+  );
 }
 
-function handleLongClose(state: GameState, active: boolean, _durationMs: number): GameState {
+function handleLongClose(state: GameState, active: boolean, timestamp: number): GameState {
+  // Shutting your eyes in front of the Warden is the worst kind of blink.
+  if (state.phase === 'BOSS') return active ? bossBlink(state, timestamp) : state;
   if (state.phase !== 'PLAY') return state;
 
-  if (active) {
-    return { ...state, eyeState: 'GRAVE_SIGHT', graveSightActive: true };
-  } else {
-    return { ...state, eyeState: 'OPEN', graveSightActive: false };
-  }
+  return active
+    ? { ...state, eyeState: 'GRAVE_SIGHT', graveSightActive: true }
+    : { ...state, eyeState: 'OPEN', graveSightActive: false };
 }
 
 function handleHeadYaw(state: GameState, angleRad: number): GameState {
@@ -240,8 +256,8 @@ function handleSpell(
 ): GameState {
   if (state.phase !== 'PLAY') return state;
 
-  // Spell on cooldown
-  if (timestamp < state.spellCooldownUntil) return state;
+  // Still on cooldown — the words come out but nothing answers.
+  if (timestamp < state.spellCooldownUntil) return fizzle(state, 'COOLDOWN', timestamp);
 
   const isShouting = volume > 0.6;
   let next: GameState = { ...state, spellCooldownUntil: timestamp + SPELL_COOLDOWN_MS };
@@ -252,41 +268,55 @@ function handleSpell(
   }
 
   switch (spell) {
-    case 'begone': {
+    case 'begone':
       next = castBegone(next, timestamp);
       break;
-    }
-    case 'ignite': {
+    case 'ignite':
       next = castIgnite(next, timestamp);
       break;
-    }
     case 'silence': {
-      const newFear = Math.max(FEAR_MIN, next.fearLevel - FEAR_SILENCE_REDUCTION);
-      next = { ...next, fearLevel: newFear };
+      const fearLevel = Math.max(FEAR_MIN, next.fearLevel - FEAR_SILENCE_REDUCTION);
+      const ghouls = applySilence(next.ghouls, timestamp + SILENCE_DURATION_MS);
+      next = { ...next, fearLevel, ghouls };
       break;
     }
-    case 'reveal': {
-      // Reveal is handled visually — no state change beyond recording the cast
+    case 'reveal':
+      // Purely visual: the renderer outlines ghouls and sigils until revealUntil
+      next = { ...next, revealUntil: timestamp + SPELLS.reveal.durationMs };
       break;
-    }
-    case 'rest': {
+    case 'rest':
       next = castRest(next, timestamp);
       break;
-    }
+  }
+  if (next.phase !== 'PLAY') return next; // REST summoned the Warden
+
+  // Whisper-Hounds hear every word: a whisper draws them a little, a shout a lot.
+  // SILENCE itself is spoken too — but it silences them in the same breath.
+  if (spell !== 'silence') {
+    next = {
+      ...next,
+      ghouls: applyGhoulEvent(next.ghouls, isShouting ? 'SHOUT' : 'WHISPER', next),
+    };
   }
 
-  return {
-    ...next,
-    activeSpell: spell,
-    activeSpellAt: timestamp,
-  };
+  if (next.spellFizzleAt !== timestamp) {
+    next = { ...next, activeSpell: spell, activeSpellAt: timestamp };
+  }
+  return withDefeatCheck(next, timestamp);
 }
 
-function handleVolume(state: GameState, _rms: number, isShouting: boolean): GameState {
-  if (state.phase !== 'PLAY') return state;
-  if (!isShouting) return state;
-  // Shouting wakes WhisperHounds — handled in ghoulAI via fear level
-  return { ...state, ...updateFear(state, { type: 'SHOUT' }) };
+/** Continuous mic loudness. Only the moment you *start* shouting counts. */
+function handleVolume(state: GameState, isShouting: boolean): GameState {
+  if (isShouting === state.shouting) return state;
+  if (state.phase !== 'PLAY' || !isShouting) return { ...state, shouting: isShouting };
+  // A cry of panic: fear spikes and every hound in the graveyard hears it
+  const next: GameState = {
+    ...state,
+    ...updateFear(state, { type: 'SHOUT' }),
+    shouting: true,
+    ghouls: applyGhoulEvent(state.ghouls, 'SHOUT', state),
+  };
+  return withDefeatCheck(next, Date.now());
 }
 
 function handleCalibrationDone(state: GameState): GameState {
@@ -295,23 +325,34 @@ function handleCalibrationDone(state: GameState): GameState {
   return { ...state, phase: 'PLAY', ghouls: firstWave };
 }
 
+/** Double-blink on the end screen: straight back into the graveyard, wave one. */
+function restartVigil(state: GameState, timestamp: number): GameState {
+  if (timestamp - state.endedAt < RESTART_DELAY_MS) return state;
+  return {
+    ...initialState(),
+    phase: 'PLAY',
+    headYaw: state.headYaw,
+    ghouls: spawnWave(0),
+  };
+}
+
 // ── Spell implementations ──────────────────────────────────────────────────
 
-function castBegone(state: GameState, _timestamp: number): GameState {
-  // Find the nearest true ghoul (not a decoy) inside the gaze cone, banish it
-  const inCone = state.ghouls.filter(
-    (g) => isInGazeCone(g.angleFromPlayer, state.headYaw) && g.archetype !== 'HOLLOW_DECOY',
-  );
-  if (inCone.length === 0) return state;
+/**
+ * Banish the nearest figure in your gaze. If that is a Hollow Decoy, the spell
+ * is wasted on a phantom: it vanishes in smoke and the true ghouls remain.
+ */
+function castBegone(state: GameState, timestamp: number): GameState {
+  const inCone = state.ghouls.filter((g) => isInGazeCone(g.angleFromPlayer, state.headYaw));
+  if (inCone.length === 0) return fizzle(state, 'NO_TARGET', timestamp);
 
   const nearest = inCone.reduce((a, b) => (a.distance < b.distance ? a : b));
-  const updated = state.ghouls.filter((g) => g.id !== nearest.id);
-  return { ...state, ghouls: updated };
+  return { ...state, ghouls: state.ghouls.filter((g) => g.id !== nearest.id) };
 }
 
 function castIgnite(state: GameState, timestamp: number): GameState {
-  if (state.lanternFuel < LANTERN_IGNITE_COST) return state;
-  // Stun all ghouls in view for 3 seconds
+  if (state.lanternFuel < LANTERN_IGNITE_COST) return fizzle(state, 'NO_FUEL', timestamp);
+  // Stun all ghouls for 3 seconds
   const stunUntil = timestamp + 3000;
   const stunned = state.ghouls.map((g) => ({ ...g, stunnedUntil: stunUntil }));
   return {
@@ -324,17 +365,15 @@ function castIgnite(state: GameState, timestamp: number): GameState {
 
 function castRest(state: GameState, timestamp: number): GameState {
   // Find a stunned sigil-bearer — seal its ward
-  const sigil = state.ghouls.find(
-    (g) => g.isSignalBearer && g.stunnedUntil !== undefined && g.stunnedUntil > timestamp,
-  );
-  if (sigil === undefined) return state;
+  const sigil = state.ghouls.find((g) => g.isSignalBearer && g.stunnedUntil > timestamp);
+  if (sigil === undefined) return fizzle(state, 'NO_TARGET', timestamp);
 
   const updated = state.ghouls.filter((g) => g.id !== sigil.id);
   const newWardsSealed = state.wardsSealed + 1;
 
   if (newWardsSealed >= TOTAL_WARDS) {
-    // All wards sealed — transition to boss
-    return { ...state, ghouls: updated, wardsSealed: newWardsSealed, phase: 'BOSS', bossTimerStart: timestamp };
+    // All wards sealed — the graveyard falls silent and the Warden rises
+    return enterBoss({ ...state, wardsSealed: newWardsSealed }, timestamp);
   }
 
   // Spawn next wave with increased difficulty
@@ -344,7 +383,16 @@ function castRest(state: GameState, timestamp: number): GameState {
 
 // ── Helpers ────────────────────────────────────────────────────────────────
 
+function fizzle(state: GameState, reason: FizzleReason, timestamp: number): GameState {
+  return { ...state, spellFizzle: reason, spellFizzleAt: timestamp };
+}
+
+/** Any ghoul inside the lantern circle ends the run. */
+function withDefeatCheck(state: GameState, timestamp: number): GameState {
+  if (!state.ghouls.some((g) => g.distance <= ZONE_SAFE_RADIUS)) return state;
+  return { ...state, isAlive: false, phase: 'DEFEAT', defeatCause: 'REACHED', endedAt: timestamp };
+}
+
 export function isInGazeCone(ghoulAngle: number, headYaw: number): boolean {
-  const GAZE_HALF = 0.698; // ±40°
-  return Math.abs(ghoulAngle - headYaw) <= GAZE_HALF;
+  return Math.abs(ghoulAngle - headYaw) <= GAZE_CONE_HALF_ANGLE_RAD;
 }

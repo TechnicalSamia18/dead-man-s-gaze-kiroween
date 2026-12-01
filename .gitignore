@@ -2,3 +2,6 @@ node_modules/
 dist/
 .DS_Store
 *.local
+
+# Raw source art (Blender/FBX/Unity/unoptimized GLB). Kept locally; optimized copies live in public/assets/
+stuff/
