@@ -7,7 +7,7 @@
 import { unlockAudio } from '../audio/sfx';
 import { startIntro } from '../render/intro';
 
-export function initTitleScreen(root: HTMLElement): () => void {
+export function initTitleScreen(root: HTMLElement, onBegin: () => void): () => void {
   const el = document.createElement('div');
   el.className = 'title-screen';
   el.innerHTML = `
@@ -20,6 +20,7 @@ export function initTitleScreen(root: HTMLElement): () => void {
 
   const begin = (): void => {
     unlockAudio();
+    onBegin(); // inside the gesture: the mic and camera may only start from one
     startIntro();
     el.classList.add('gone');
     window.removeEventListener('keydown', begin);
