@@ -14,6 +14,7 @@ import {
   getCalibrationPhase,
   getLastCalibrationResult,
   onCalibrationSample,
+  setCalibrationThresholdHandler,
   startCalibration,
 } from '../src/input/calibration/calibration';
 
@@ -60,9 +61,12 @@ describe('calibration pipeline (startCalibration → onCalibrationSample → CAL
   });
   afterEach(() => {
     vi.useRealTimers();
+    setCalibrationThresholdHandler(null);
   });
 
   it('does not fall back to defaults for open ~0.05 and three blinks peaking ~0.7', async () => {
+    const handler = vi.fn();
+    setCalibrationThresholdHandler(handler);
     const done = await runCalibration(scoreAt);
 
     expect(getCalibrationPhase()).toBe('DONE');
@@ -79,6 +83,12 @@ describe('calibration pipeline (startCalibration → onCalibrationSample → CAL
     expect(noiseFloor).toBeCloseTo(OPEN_LEVEL, 2);
     expect(blinkThreshold).toBeGreaterThan(OPEN_LEVEL);
     expect(blinkThreshold).toBeLessThan(BLINK_PEAK);
+
+    // The registered handler (visionAdapter.setThresholds in the app) gets the same values.
+    expect(handler).toHaveBeenCalledTimes(1);
+    expect(handler).toHaveBeenCalledWith(blinkThreshold, result!.openThreshold);
+    expect(result!.openThreshold).toBeGreaterThan(noiseFloor);
+    expect(result!.openThreshold).toBeLessThan(blinkThreshold);
   });
 
   it('still falls back, and says why, when the player never blinks', async () => {

@@ -9,7 +9,7 @@
 import { eventBus } from './events';
 import type { EventType, GameEvent } from './events';
 import { getLatestBlinkScore, startVision } from './vision/visionAdapter';
-import { getCalibrationPhase, startCalibration } from './calibration/calibration';
+import { getCalibrationPhase, getLastCalibrationResult, startCalibration } from './calibration/calibration';
 import { startVoice } from './voice/voiceController';
 
 /** Max log lines kept in the DOM; HEAD_YAW (~30/s) and VOLUME (10/s) are chatty. */
@@ -89,6 +89,16 @@ function renderCounts(): void {
   countsEl.textContent = EVENT_TYPES.map((t) => `${t} ${counts.get(t) ?? 0}`).join('  ·  ');
 }
 
+/** Status-line summary of the finished calibration, including why it fell back (if it did). */
+function describeCalibration(blinkThreshold: number, noiseFloor: number): string {
+  const r = getLastCalibrationResult();
+  const fmt = (n: number): string => (Number.isNaN(n) ? '–' : n.toFixed(3));
+  const head = `Calibration finished: blinkThreshold ${blinkThreshold.toFixed(3)}, noiseFloor ${noiseFloor.toFixed(3)}`;
+  if (r === null) return `${head}.`;
+  const verdict = r.fallback === null ? 'calibrated' : `DEFAULTS (${r.fallback})`;
+  return `${head} — ${verdict}; open samples ${r.openSampleCount} (mean ${fmt(r.openMean)}), closure peaks ${r.closurePeakCount} (mean ${fmt(r.closedMean)}).`;
+}
+
 /** Pins every SENSOR_LOST in the status panel, which the log can never scroll away. */
 function recordSensorLost(sensor: string, reason: string, time: string): void {
   console.warn(`[sensors] SENSOR_LOST ${sensor}: ${reason}`);
@@ -111,7 +121,7 @@ function logEvent(event: GameEvent): void {
   if (event.type === 'SENSOR_LOST') recordSensorLost(event.sensor, event.reason, now);
   if (event.type === 'CALIBRATION_DONE') {
     calibrationDoneSeen = true;
-    statusEl.textContent = `Calibration finished: blinkThreshold ${event.blinkThreshold.toFixed(3)}, noiseFloor ${event.noiseFloor.toFixed(3)}.`;
+    statusEl.textContent = describeCalibration(event.blinkThreshold, event.noiseFloor);
   }
   if (isHidden(event.type)) return;
 

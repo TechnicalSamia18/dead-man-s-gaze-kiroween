@@ -13,7 +13,8 @@
 
 import { eventBus } from '../events';
 import { DEFAULT_CLOSE_THRESHOLD, DEFAULT_OPEN_THRESHOLD } from '../vision/blinkReducer';
-import { setThresholds } from '../vision/visionAdapter';
+// No import of visionAdapter: it imports this module (onCalibrationSample), so
+// importing it back made a two-way cycle. The adapter registers a handler instead.
 
 // ── Phase durations (ms) ──────────────────────────────────────────────────────
 const PHASE_1_END_MS = 2000; // 0–2 s: open eyes
@@ -46,6 +47,9 @@ let currentClosurePeak: number | null = null;
 
 /** Phase 2: peak score of each completed closure. */
 const closurePeaks: number[] = [];
+
+/** Receives the new thresholds when calibration finishes (registered by visionAdapter). */
+let thresholdHandler: ((closeThreshold: number, openThreshold: number) => void) | null = null;
 
 /** Diagnostics from the last finished calibration; null until one has finished. */
 let lastResult: CalibrationResult | null = null;
@@ -145,7 +149,7 @@ function finishCalibration(): void {
     closedMean: closurePeaks.length > 0 ? mean(closurePeaks) : NaN,
   };
   console.info('[calibration] result', lastResult);
-  setThresholds(result.blinkThreshold, result.openThreshold);
+  thresholdHandler?.(result.blinkThreshold, result.openThreshold);
   eventBus.emit({ type: 'CALIBRATION_DONE', blinkThreshold: result.blinkThreshold, noiseFloor: result.noiseFloor });
 }
 
@@ -157,6 +161,17 @@ function finishCalibration(): void {
  */
 export function getCalibrationPhase(): CalibrationPhase {
   return currentPhase;
+}
+
+/**
+ * Registers the function that applies new thresholds when calibration finishes
+ * (visionAdapter passes its setThresholds). Replaces any previous handler; pass
+ * null to clear it.
+ */
+export function setCalibrationThresholdHandler(
+  handler: ((closeThreshold: number, openThreshold: number) => void) | null,
+): void {
+  thresholdHandler = handler;
 }
 
 /**
