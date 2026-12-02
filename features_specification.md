@@ -1,36 +1,51 @@
 # Features Specification
 
-## 1. Blink-Stepped Ghoul AI ("Quantum Stalking")
-* **Behavior:** Ghouls remain completely frozen as statues while the player's eyes are open.
-* **Trigger:** Every `BLINK` event advances active ghouls along their path toward the player's lantern circle by a calculated step distance.
-* **Escalation:** While eyes remain closed during a `LONG_CLOSE`, ghouls advance continuously at a steady creep rate, creating a risk-reward tension between seeing hidden clues and staying safe.
+## 1. Free-roam exploration
+* First-person movement on the keyboard: `↑`/`↓` walk, `←`/`→` strafe, `A`/`D` turn. The webcam turns your head (±65°) on top of that.
+* A large graveyard about 210 m deep, in six zones along one winding way. Each zone has its own dressing and its own creatures.
+* The altar, the goal, is hidden at the far end.
+* Solid props with sliding collision.
+* The zone name is shown in the HUD as you enter.
 
-## 2. Grave Sight (`LONG_CLOSE` Mechanic)
-* **Activation:** Closing eyes for more than `2000 ms` transitions the screen to an inverted, spectral etheric filter with positional audio cues.
-* **Utility:** Reveals invisible spirit sigils, highlights which ghoul is the true physical threat versus a decoy phantom, and uncovers the weak-point spell required to banish nearby entities.
-* **Risk:** You cannot see physical ghouls approaching while your eyes are shut.
+## 2. Gaze-bound creatures
+Every creature sleeps until you come near, then follows its own rule:
+* **Weeping Stone:** steps toward you on every blink, and creeps when out of your gaze.
+* **Crawler:** rushes you whenever you are not looking at it.
+* **Whisper-Hound:** blind, hunts by sound.
+* **Wailing Ghost:** appears closer on each blink. Her touch floods you with fear.
+* **Hollow Decoy:** a phantom stone that shrieks and dissolves.
 
-## 3. Phonetic Voice Spellcasting
-Five distinct words chosen for maximum phonetic separation to prevent speech-recognition false positives:
-1. **`BEGONE`** — Pushes back and banishes standard approaching ghouls in the player's current gaze cone.
-2. **`IGNITE`** — Flares the player's oil lantern, temporarily blinding shadow-stalkers and lighting dark fog.
-3. **`SILENCE`** — Suppresses ambient haunting whispers and lowers the player's Fear Meter spike.
-4. **`REVEAL`** — Sends out an acoustic pulse that briefly outlines hidden ghouls in the fog without requiring you to close your eyes.
-5. **`REST`** — Seals purified graves and anchors spirit ward stones during the final ritual phase.
+Exact numbers: [complete_gameplay_loop_mechanics.md](complete_gameplay_loop_mechanics.md).
 
-## 4. Whisper vs. Shout Volume Mechanic
-* **Whisper Zone (Safe):** Speaking spells softly (`rms` above noise floor but below shout threshold) casts the spell cleanly without alerting distant entities.
-* **Shout Zone (Danger):** Panicking and yelling a spell (`isShouting: true`) casts the spell at wider radius *but* immediately alerts dormant ghouls across the graveyard and spikes the Fear Meter.
+## 3. Grave Sight (`LONG_CLOSE`)
+Closing your eyes for 2 seconds or longer shows the world in deep indigo. True creatures glow crimson and decoys disappear. The cost: you are blind, and things creep faster.
 
-## 5. Dynamic Fear Meter
-* **Inputs:** Tracks blink frequency (rapid nervous blinking), ghoul proximity, and loud microphone spikes.
-* **Effects:** High fear narrows the player's visual field of view (vignette pulse), intensifies heartbeat audio, distorts lantern flicker, and slightly increases ghoul step distance on blinks.
+## 4. Voice spells: survival only
+Five words chosen to sound as different from each other as possible: **begone**, **ignite**, **silence**, **reveal**, **rest**. They push back, stun, calm, reveal, and finish creatures. They do not unlock progress. There is a 1.5 s cooldown, and the HUD explains a fizzle (cooldown, no target, no fuel…). The words the mic heard are shown as a caption.
 
-## 6. Climax Boss: The Staring Contest
-* **Trigger:** Occurs after surviving the initial waves and sealing the graveyard wards.
-* **Mechanic:** The **Warden of the Hollow** manifests inches from the lantern. The player must hold their eyes open (`0` blinks allowed) for **10 to 15 seconds** while the screen warps, chromatic aberration pulses, and binaural whispers try to force a flinch.
-* **Outcome:** Holding gaze completes the final banishment; blinking resets/damages the ward and brings the Warden lethal inches closer.
+## 5. Whisper vs. shout
+Every word reaches the hounds. Shouting spikes fear and brings every hound in earshot running.
 
-## 7. Hands-Free UI & Keyboard Parity
-* **Hands-Free Navigation:** `HEAD_YAW` highlights menu buttons; `DOUBLE_BLINK` confirms selections.
-* **Keyboard Fallback:** Full keybindings (`Space` = Blink, `Hold C` = Grave Sight, `1–5` = Cast Spells, `Arrow Left/Right` = Look, `Shift` = Loud Cast) ensure 100% playability without peripherals.
+## 6. Fear meter
+Fear rises with blinking, shouting, nearby killers, the ghost's touch and a decoy's shriek. It drives the vignette, heartbeat, film grain and blink-step length. Above 75, the hounds prowl on their own.
+
+## 7. Inner monologue subtitles
+The player's own thoughts appear as subtitles. They cover entering each zone, the first sight of each creature, the first blink that moves something, the ghost, decoys, panic, low fuel, the trap and the boss.
+
+## 8. The gate intro
+The title is shown over the closed gate. The gate creaks open, you walk in, and it slams shut. Calibration whispers follow, so there is no setup screen.
+
+## 9. The trap and the boss
+At the altar your body walks itself to the stone, and 16 slabs rise to seal the clearing. A giant stalker climbs out of the ground. Hold it in your gaze to fill a 15 s dawn meter. Look away and it circles behind you; blink and it lunges. It summons crawlers at one third and two thirds of the meter.
+
+## 10. The Watcher
+A gravekeeper stands among the chapel stones and vanishes when you come within 10 m.
+
+## 11. Keyboard parity
+Every sensor action has a key, so the whole game can be played without a camera or mic.
+
+## 12. Planned
+* More unique monsters and ghosts, including one that attacks from a distance.
+* Run with stamina.
+* A gate subtitle explaining how you were pulled in.
+* A metal gate sound.

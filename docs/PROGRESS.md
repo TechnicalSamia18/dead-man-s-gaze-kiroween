@@ -98,9 +98,13 @@ Design change agreed with Samia: the player walks the graveyard; the altar is hi
 - HUD: place name top-left (replaces ward runes); boss dawn meter moved top-left so it never covers the boss.
 - Tests: `tests/freeRoam.test.ts` + `tests/bossFight.test.ts` replace `stage3Rules.test.ts` (walking, collision property, every creature, spells, trap, boss incl. property tests).
 - Dev shortcuts: `?skip`, `?skip&at=x,z,heading`, `?altar`, `?boss`, `?poster`, `?lineup`.
+- Perf (Dec 2, from the audit): light pool cut to 6, opt-in shadow casters, 1024 shadow map.
+- Docs (Dec 2): README, story lore, gameplay loop, features, PRD, world, player, actions, tech stack, brief and the horror-tone / performance steering rewritten for the free-roam game; the Nov 28–30 planning docs marked historical.
 
 ## 🔜 Next Up
 
+- [ ] New monsters from `howler`, `mourner`, `pocong`, `shade`, `brute` GLBs (in progress) — unique behaviours, one ranged attacker
+- [ ] Run (Shift + move) with stamina and noise; gate subtitle (pulled in); metal gate sound
 - [ ] Playtest the walk end to end and tune: wake radii, crawler speed, boss hold time, route density / frame rate
 - [ ] `src/audio/audioEngine.ts` — **Person A is building this**; fold in `sfx.ts` and `stateSounds.ts` (+ footsteps, ghost scream, crawler skitter)
 - [ ] Stage 5: cross-laptop test, deploy (static), demo video, Devpost write-up

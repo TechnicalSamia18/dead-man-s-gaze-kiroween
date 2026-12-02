@@ -24,6 +24,6 @@ Work only inside the lane named in the current task or spec. Do not edit the oth
 - Sensor state machines (blink, calibration, spell matching) are pure functions of their inputs, so they can be tested without hardware
 - Use `postprocessing` library effects — never hand-write WebGL shaders or framebuffers
 - Tuning numbers come from `src/config/constants.ts` — never hard-code them
-- CC0 assets only — log every new asset in `public/assets/CREDITS.md` immediately
+- Open-licensed assets only (CC0 / CC-BY; note any NC licence) — log every new asset with its licence in `public/assets/CREDITS.md` immediately
 - Update `docs/PROGRESS.md` before ending every session
 - A task is not done until `npm run typecheck` passes

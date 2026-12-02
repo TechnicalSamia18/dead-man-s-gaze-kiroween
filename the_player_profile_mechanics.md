@@ -1,22 +1,26 @@
 # The Player: Identity, Capabilities & Constraints
 
-## 1. Who the Player Is
-You play as **the Night-Watch Archivist**, a mortal investigator trapped inside Hollow Creek Graveyard holding a consecrated brass ward-lantern.
-* **Vulnerability:** You have no physical weapons, armor, or sprint ability. Your hands are bound to the lantern's handle to keep its protective ward active.
-* **Power:** Your mortal gaze freezes the dead in place, and your voice channels ancient binding incantations.
+## 1. Who the player is
+You play **the night-watch archivist**, a mortal who came to Hollow Creek at midnight and was pulled in through the gate.
+* **No weapons, no armour.** Your gaze freezes what you look at, and your voice speaks the five binding words.
+* **You can move.** You walk the graveyard freely, but most of the dead are faster than you once you stop watching them.
 
-## 2. Player Attributes & State Variables
-| Attribute | Range / Type | Description |
+## 2. Player state (`GameState`)
+| Field | Range / type | Meaning |
 | :--- | :--- | :--- |
-| `eyeState` | `'OPEN' \| 'CLOSED' \| 'GRAVE_SIGHT'` | Current eyelid state tracked via MediaPipe blendshapes or keyboard. |
-| `headYaw` | `-1.13` to `+1.13` rad (`±65°`) | Horizontal viewing angle across the graveyard semicircle. |
-| `fearLevel` | `0` to `100` (float) | Psychological panic level. Rises on rapid blinking, close ghouls, and shouting; decays slowly while calm and whispering. |
-| `lanternFuel` | `0` to `100` (float) | Energy reserve for `IGNITE` flares; regenerates slowly over time. |
-| `wardsSealed` | `0` to `5` (integer) | Objective counter tracking how many cursed graves have been pacified. |
-| `isAlive` | `boolean` | False if any ghoul reaches `distance <= 0` or if the player blinks during the Warden's final lethal check. |
+| `player` | `{ x, z, heading }` | Position in metres. Heading 0 = north (−Z). |
+| `headYaw` | −1.134 to +1.134 rad (±65°) | Head turn from the webcam, added to the heading for your gaze. |
+| `eyeState` | `'OPEN' \| 'CLOSED' \| 'GRAVE_SIGHT'` | From blinks and long closes. |
+| `zone` | `RING \| CHAPEL \| ROULETTE \| FOREST \| CRYPTS \| ALTAR` | Where you are. |
+| `fearLevel` | 0–100 | Panic. See the gameplay doc. |
+| `lanternFuel` | 0–100 | Spent by IGNITE (30). Regenerates at 4/s. |
+| `phase` | `TITLE \| CALIBRATION \| PLAY \| TRAPPED \| BOSS \| WIN \| DEFEAT` | Where the night is. |
+| `defeatCause` | `'REACHED' \| 'BOSS'` | Caught in the graveyard, or at the altar. |
 
-## 3. What the Player Can Do (And Cannot Do)
-* **Can Observe & Freeze:** Any ghoul inside the player's active field of view (`±40°` of current `headYaw`) cannot move while `eyeState === 'OPEN'`.
-* **Can Look Around:** Turning the head shifts the freezing gaze cone—meaning looking too far left leaves ghouls on the far right in peripheral shadow, where they can creep slowly even if your eyes are open!
-* **Can Channel Spells:** Speaking any of the 5 spells triggers an immediate magical effect, subject to a short `1.5s` vocal cooldown to prevent spam.
-* **Cannot Outrun Threats:** Movement is rooted to the lantern circle; survival depends entirely on spatial awareness, breath/voice control, and eyelid discipline.
+## 3. What the player can and cannot do
+* **Can walk:** 2.4 m/s forward, 60% backward, 75% sideways. You cannot walk through solid props or leave the path corridor.
+* **Can freeze:** anything within ±40° of your gaze, within 30 m, while your eyes are open, is watched. Weeping Stones and crawlers stop. Hounds and the ghost do not care.
+* **Cannot stop a blink's cost:** every blink gives every awake creature its blink move.
+* **Can speak:** five spells, with a 1.5 s cooldown. Shouting is stronger for hounds, in the bad sense: they come running.
+* **Cannot move during the trap and the boss fight.** At the altar, your body is not yours.
+* **Cannot run (yet).** A run with stamina is planned.

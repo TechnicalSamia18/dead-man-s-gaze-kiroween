@@ -1,171 +1,144 @@
 # Complete Gameplay Design & Loop
-_Revised — issues from original design resolved (see bottom for change log)_
+
+_Current design: free-roam exploration (Stage 3b, December 2026). This replaces the original "stand in the lantern circle and seal five wards" design; see the change log at the end._
 
 ---
 
-## 1. Session Flow (Start to Finish)
+## 1. Session flow
 
-### Title Screen
-Dark graveyard backdrop with drifting fog and a distant tolling bell. Player looks at **"BEGIN VIGIL"** and double-blinks (or presses `Enter`). No other UI — the horror starts here.
+### Title
+The title appears over the closed gate of Hollow Creek, with fog drifting and a bell in the distance. Any key (or click) begins. This first gesture is also when the browser asks for the camera and microphone.
 
-### Atmospheric Calibration (invisible to the player)
-After the title fades, the player is already standing at the graveyard gate. The wrought-iron bars slam shut behind them. A whispered narration plays:
+### The gate
+The gate creaks open by itself. The camera walks you through it. Behind you, the gate slams shut.
 
-> *"The gate is sealed. Stand still. Let your eyes adjust to the dark..."*
+### Calibration (inside the story)
+You stand at your post just inside the gate while whispers guide a short calibration:
 
-For 5 seconds the player stands motionless in the fog while the system silently records their resting blink baseline and ambient mic noise floor. When `CALIBRATION_DONE` fires, the whisper shifts to:
+> *"The gate is sealed."* → *"Keep your eyes open…"* → *"Now blink, slowly, three times."* → *"They are already watching."*
 
-> *"They are already watching."*
+The Senses lane measures your open-eye baseline and your blinks, then sends `CALIBRATION_DONE` with your personal thresholds. If the camera or microphone is denied or missing, the game says *"Your senses fail you"* and you continue on the keyboard.
 
-...and the first pair of glowing eyes blinks open in the fog. The game has begun. The player never saw a calibration UI.
+### Play: the walk to the altar
+You are free to move. One winding way leads north through six parts of the graveyard, about 210 m deep. Creatures sleep where they were buried and wake when you come near. Your inner voice comments in subtitles: on entering each zone, on meeting each creature for the first time, and when something goes wrong.
 
-If camera/mic access is denied, the game detects this within one second and shows a single line of gothic text: *"Your senses fail you. You must rely on instinct."* — then starts with keyboard fallback active.
+### The trap and the boss
+Reaching the altar springs the trap (`TRAPPED`, 6.5 s): your body walks itself to the stone, and 16 slabs rise to seal the clearing. Then the boss rises (`BOSS`), and you must hold it in your gaze until dawn.
 
----
+### End
+* **WIN:** dawn breaks and the boss burns away.
+* **DEFEAT:** something reaches you, either in the graveyard (*"The flame goes out in the Dead Wood"*) or at the altar (*"It takes you at the altar"*).
 
-### Phase 1: The Five Wards (Main Survival Loop)
-
-**Objective:** Seal 5 cursed wards to summon the Warden and reach the final trial.
-
-#### Core rhythm each wave:
-
-1. **Scan** left and right (`HEAD_YAW`) — find glowing eyes in the fog before they get close.
-2. **Hold your blink** — every blink costs distance. The urge to blink builds naturally with anxiety.
-3. **When you must blink** — listen for the stone-scrape sound cue. Ghouls lurched closer in that fraction of a second.
-4. **Cast `REVEAL`** — sends a sonar pulse that briefly outlines all nearby ghouls *and* pulses the ward sigils on the ground. This is your navigation tool. Use it when disoriented.
-5. **Cast `BEGONE`** — banishes the nearest standard ghoul in front of you.
-6. **Cast `IGNITE`** — flares the lantern, stunning all ghouls in its light radius for 3 seconds and burning back the fog wall.
-7. **While a sigil-bearer is stunned, cast `REST`** — seals 1 ward. That's the win condition, one piece at a time.
-8. **Manage your Fear Meter** — if it climbs too high, Whisper-Hounds wake up and every sound you make draws them in.
-
-#### Gaze cone (how freezing works):
-Ghouls inside your forward `±40°` gaze arc freeze while your eyes are open. Ghouls beyond `±40°` from your current head direction can creep even with eyes open — looking too far left means the right flank goes dark. The tension is about covering flanks by turning your head, not "aiming" at individual ghouls.
+After 2.5 s, double-blink (or press `Enter`) to keep the vigil again. You return to your post just inside the gate, and every creature is asleep again.
 
 ---
 
-## 2. Enemy Archetypes
+## 2. The world
 
-### The Weeping Stone (Standard Ghoul)
-- Moves strictly on `BLINK` events — one step per blink.
-- Completely frozen while in gaze cone with eyes open.
-- Weak to `BEGONE` (instant banish).
-- **Visual:** A hunched stone-grey humanoid figure. Completely still when watched. When a blink happens it doesn't animate — its position simply *jumps* closer with no transition. This is intentional and deeply unsettling.
+| Zone | Where | What lives there |
+|---|---|---|
+| **The Old Rows** | The fenced ring just inside the gate (radius 23 m) | Weeping Stones |
+| **The Broken Chapel** | North of the ring, ~(0, −46) | Crawlers, the Watcher |
+| **The Devil's Roulette** | West side, ~(−30, −86) | Whisper-Hounds |
+| **The Dead Wood** | ~(−4, −128) | The Wailing Ghost, Crawlers |
+| **The Crypt Yards** | ~(17, −168) | Weeping Stones, Hollow Decoys |
+| **The Altar** | (0, −212), deep in the north | The giant stalker |
 
-### The Whisper-Hound (Sound Stalker)
-- Blind to your gaze — the gaze cone does nothing against it.
-- Reacts to *all* voice: whispering advances it slowly, shouting advances it fast.
-- If the Fear Meter exceeds 75%, it activates even without voice.
-- Weak to `SILENCE` (suppresses it for 8 seconds).
-- **Why this matters:** Every spell cast is now a tradeoff. The spell effect is worth it — but Whisper-Hounds nearby will hear you. The player has to decide.
-- **Visual:** Thin, elongated, head tilted at an unnatural angle, no eyes — just two dark voids where eyes should be. It *twitches* toward sound.
-
-### The Hollow Decoy (Phantom)
-- Looks almost identical to a Weeping Stone in normal vision — but has a very faint, slow shimmer/flicker.
-- When calm (fear < 50), a careful player can spot the shimmer if they look for it.
-- When panicked (fear > 60), the vignette darkens and the shimmer is much harder to see.
-- Casting `BEGONE` on a decoy wastes the spell (it vanishes in smoke, no banish, 1.5s cooldown burns).
-- `GRAVE_SIGHT` or `REVEAL` immediately distinguishes decoys — decoys have no crimson outline, true ghouls do.
-- Decoys do not carry ward sigils. Only true Weeping Stones can be sigil-bearers.
-- **Design intent:** Punishes panic-casting. Rewards using Grave Sight or Reveal before spending spells.
+The walkable area is the ring plus a 15 m half-width corridor along the path. Graves, trees, statues, walls and the fence are solid: you slide along them rather than walking through them.
 
 ---
 
-## 3. The Ward-Sealing Loop (Explicit Steps)
+## 3. Movement and the gaze
 
-This is the win condition. It needs to be learnable:
-
-1. Use `REVEAL` (press 4 / say "reveal") — ward sigils pulse red on the ground and all nearby ghouls are outlined.
-2. Identify which outlined ghoul is a *sigil-bearer* — they have a faint glowing rune hovering above their head.
-3. Cast `IGNITE` (press 2 / say "ignite") — stuns all ghouls in the lantern flash radius for **3 seconds**.
-4. Within those 3 seconds, cast `REST` (press 5 / say "rest") — seals the ward. The sigil on the ground flares bright and extinguishes.
-5. Repeat 5 times total.
-
-If you miss the 3-second window, the ghoul recovers. `IGNITE` costs 30 lantern fuel. Fuel regenerates slowly (4 units/second) so you can't spam it — but you won't run dry if you're not panicking.
+* **Walk** at 2.4 m/s. Walking backward is 60% speed and stepping sideways is 75%. Turning is 1.9 rad/s.
+* **Gaze** = your body heading plus your head yaw (±65°). Anything within **±40°** of your gaze and within 30 m, while your eyes are open, is *watched*.
+* **Blink** (`BLINK`): every awake creature gets its blink move, even the ones you are watching.
+* **Grave Sight** (`LONG_CLOSE`, eyes shut for 2 s or longer): you see through your eyelids. True creatures are outlined in crimson and decoys disappear. You are blind, though, and everything that creeps creeps faster.
 
 ---
 
-## 4. Difficulty & Pacing Curve
+## 4. The creatures
 
-| Ward | Enemies Active | What's introduced |
-|------|---------------|------------------|
-| 0 (tutorial pacing) | 1–2 Weeping Stones | Blink step, `BEGONE`, basic ward seal loop |
-| 1 | 2–3 Weeping Stones + 1 Decoy | Decoy shimmer, `REVEAL` utility |
-| 2 | 3 Weeping Stones + 1–2 Decoys | Flanking required — `HEAD_YAW` becomes critical |
-| 3 | Mix + 1 Whisper-Hound | `SILENCE` becomes important. Spell choice matters now |
-| 4 | Full mix, fear decay slowed | Player must stay calm to whisper spells. Grave Sight useful for sigil-finding |
-| 5 (boss) | Warden only | Staring contest |
+| Creature | Wakes within | Behaviour | Answer |
+|---|---|---|---|
+| **Weeping Stone** | 16 m | One step toward you per blink (1.2 m at calm, up to 2.5 m at full fear). Creeps at 0.35 m/s when out of your gaze and 0.7 m/s while you are blind. Frozen while watched. | Keep it in your gaze. BEGONE, or IGNITE then REST. |
+| **Crawler** | 20 m | Rushes at 2.6 m/s, faster than you walk, whenever it is **not** in your gaze. Lunges 3 m on a blink. | Turn and face it. IGNITE stuns it. |
+| **Whisper-Hound** | 24 m | Blind to your gaze. Every spoken spell draws it 1.5 m, and a shout draws it 5 m. Prowls at 0.9 m/s while you are blind or above 75 fear. | SILENCE (8 s). Speak less. |
+| **Wailing Ghost** | 14 m | Each blink she appears 3.2 m closer, right in front of you. Her touch (1.6 m) cannot kill, but adds +35 fear. Then she goes home and rests for 9 s. | BEGONE sends her home. |
+| **Hollow Decoy** | 16 m | Moves like a Weeping Stone, with a flicker in its eyes. When it reaches you it shrieks (+25 fear) and dissolves. It cannot kill. | Grave Sight or REVEAL exposes it. BEGONE dissolves it. |
 
-Ghoul step distance scales with fear level — at fear=0 they lurch ~1.2m per blink, at fear=100 they lurch ~2.5m. Staying calm literally keeps them farther away.
-
----
-
-## 5. Climax Boss — The Staring Contest (Revised)
-
-After sealing all 5 wards, the graveyard goes completely silent. Every ghoul and decoy vanishes. The fog parts at the central crypt.
-
-**The Warden of the Hollow** rises. He fills the center of your vision. Milky, unblinking eyes locked onto yours. A spectral ring appears around the screen edge — **8 seconds** to endure.
-
-**Rules:**
-- **First blink:** The Warden surges forward — now inches from your face. Screen cracks with chromatic aberration. Distortion intensifies. The 12-second timer does *not* reset — it keeps counting. You have one more chance.
-- **Second blink:** Defeat. The Warden takes you.
-- **Hold to 0 seconds:** Dawn. The Warden shatters into embers. You win.
-
-**What the game throws at you during the 12 seconds:**
-- Binaural whispers pan left and right to make you reflexively look away
-- The Warden's face subtly shifts — an illusion of movement, like he's lunging, then he's not
-- Film grain spikes and the screen edges pulse like a heartbeat
-- If your fear meter is high entering the boss, the vignette is already tight — there's less screen to see
-
-**Why 12 seconds and 2 grace blinks:**
-12 seconds is the target — most people can suppress blinking for this long under focus. Two grace blinks mean the first mistake is recoverable and creates a terror spike (Warden surges close, distortion maxes), while the second blink feels like a genuine personal failure rather than a sensor false-positive ending the run.
+Anything that can kill (every creature except the ghost and the decoys) **catches you within 1.3 m**, and that is defeat.
 
 ---
 
-## 6. Grave Sight (LONG_CLOSE) — Full Behavior
+## 5. Spells: for survival only
 
-**Activation:** Eyes closed for more than 2 seconds.  
-**Visual:** World inverts to deep indigo (`#1e1b4b`). True ghouls glow with crimson outlines (`#f43f5e`). Decoys show nothing. Ward sigils burn bright on the ground. Whisper-Hounds glow a sickly yellow.  
-**Risk:** Ghouls continue to creep forward while your eyes are shut (at a slow continuous rate, not blink-stepped). The longer you stay in Grave Sight, the closer everything gets.  
-**Exit:** Eyes open. World snaps back. The 2-second cooldown prevents instant re-entry.
+Speak the word, or press `1`–`5`. Hold `Shift` to shout. There is a 1.5 s cooldown; a spell cast during it fizzles, and the HUD says why.
 
----
+| Spell | Effect |
+|---|---|
+| **BEGONE** (1) | The nearest creature in your gaze (within 15 m) is pushed back 8 m. A decoy dissolves and the ghost is sent home. |
+| **IGNITE** (2) | The lantern flares. Every creature within 12 m is stunned for 3 s. Costs 30 fuel (fuel regenerates 4/s). |
+| **SILENCE** (3) | Fear −25. Whisper-Hounds are silenced for 8 s. |
+| **REVEAL** (4) | Every creature is outlined for 3 s. |
+| **REST** (5) | Puts a **stunned** creature in your gaze to rest for good. |
 
-## 7. Fear Meter — What It Actually Does
-
-The fear meter isn't just a visual effect — it actively makes the game harder:
-
-| Fear Level | Effect |
-|------------|--------|
-| 0–30 | Subtle vignette pulse. Ghoul steps ~1.2m. Decoy shimmer visible. |
-| 30–60 | Vignette tightens. Heartbeat audio begins. Ghoul steps ~1.6m. |
-| 60–75 | Vignette pulses hard. Decoy shimmer harder to see. Ghoul steps ~2.0m. Film grain spikes. |
-| 75–100 | Whisper-Hounds activate. Ghoul steps ~2.5m. Full heartbeat thunder. Near-black screen edges. |
-
-**What raises fear:** Rapid blinking, ghoul within 4m, shouting a spell, any spell cast while a Whisper-Hound is nearby.  
-**What lowers fear:** Steady gaze (eyes open, not blinking), whispering `SILENCE`, no ghouls within 8m.  
-**Fear never drops during Grave Sight** — going blind is anxious by nature.
+**Whisper or shout.** A whispered spell still draws the hounds a little. A shouted spell (or simply raising your voice, which is edge-triggered on the mic) spikes fear by +15 and brings every hound in earshot running.
 
 ---
 
-## 8. What We Are Not Building (Cuts Made)
+## 6. Fear (0–100)
 
-These were in the original design and have been removed because they are either not implementable in time or would not work correctly given the constraints:
-
-| Cut | Reason |
-|-----|--------|
-| Peripheral gaze cone (ghouls creep even with eyes open outside ±40° based on individual ghoul tracking) | We only have head yaw, not eye direction within the head. The arc-based cone is what we can actually implement. |
-| Urdu voice recognition | English-only spells to ship on time |
-| Vosk offline model | Web Speech API fallback covers the demo |
+* **Rises:** blinking (+2, more if you blink rapidly), shouting (+15), a killer within 5 m (+8/s), the ghost's touch (+35), a decoy's shriek (+25).
+* **Falls:** 3/s while calm; SILENCE (−25).
+* **Effects:** the vignette closes in, the heartbeat speeds up, film grain rises, blink steps grow longer, and above 75 the hounds prowl on their own.
 
 ---
 
-## Change Log (from original design)
+## 7. The boss: the thing beneath the altar
 
-| Original | Changed to | Why |
-|----------|-----------|-----|
-| 12-second boss no-blink | Kept at 12 seconds, 2 grace blinks | 12s confirmed doable; first grace blink creates terror spike, second = defeat |
-| Whisper-Hound only moves on shout | Moves on all voice (slow on whisper, fast on shout) | Otherwise it's never a real threat to a calm player |
-| Calibration progress bar UI | Hidden inside atmospheric intro narration | Preserves horror atmosphere from the first second |
-| Vague ward-sealing (REST on a ghoul) | Explicit 3-step loop: REVEAL → IGNITE to stun → REST within 3s window | Teachable, learnable, clearly communicable |
-| Ghouls freeze when "aimed at" individually | Ghouls freeze when inside ±40° head yaw arc | Matches what head-tracking actually gives us |
-| Boss 1 grace blink | Boss 2 grace blinks | 1 false positive from the sensor ends the run unfairly |
+1. **Trapped (6.5 s).** Your body walks to the altar and turns to face it. The slabs rise. You cannot move.
+2. **It rises (4.5 s).** A giant stalker climbs 7 m up out of the ground behind the altar. Blinks are forgiven while it rises, and spells do nothing.
+3. **The fight.** It starts 11 m away.
+   * **While you hold it in your gaze** (eyes open), it is frozen and the **dawn meter** fills. You need **15 s** of gaze in total.
+   * **Look away or close your eyes** and it circles toward your back (0.55 rad/s) and closes in at 1.15 m/s.
+   * **Every blink** it lunges 2.4 m.
+   * **IGNITE** pushes it back 4 m and stuns it for 3 s. **BEGONE** pushes it back 2.5 m.
+   * At **one third** and **two thirds** of the meter it shrieks and calls crawlers up out of the ground.
+   * It reaches you (within 2.4 m): **DEFEAT**. The meter fills: **WIN**, at dawn.
+
+---
+
+## 8. Subtitles: the inner monologue
+
+Short lines in the player's own voice, shown at the bottom of the screen, for example:
+* entering each zone;
+* the first time each creature wakes;
+* the first blink that moves something;
+* the ghost close or touching you;
+* a decoy dissolving;
+* panic, Grave Sight, and running out of fuel;
+* the trap (*"What— I can't stop. My legs are moving on their own!"*);
+* the boss rising, its rule, its summons, and the boss getting close.
+
+---
+
+## 9. Coming next (planned, not built yet)
+
+* More, unique monsters and ghosts, from new models already being added (`howler`, `mourner`, `pocong`, `shade`, `brute`). This includes a creature that attacks from a distance.
+* **Run** (`Shift` + move), with stamina, and running makes noise.
+* A subtitle as the gate opens, explaining how the graveyard pulls you in.
+* A creepier metal gate sound.
+
+---
+
+## Change log
+
+| Original design | Now | Why |
+|---|---|---|
+| Rooted in a lantern circle; ghouls advance on you | Free movement through a large graveyard | Exploration and dread build better than a fixed arena |
+| Seal 5 wards with REVEAL → IGNITE → REST | Reach the hidden altar | Wards were hard to teach; a destination is clear |
+| Spells seal wards | Spells are for survival only | Keeps the voice as a defence, not a chore |
+| Ghouls only jump on a blink | Each creature has its own rule (crawlers move continuously, the ghost appears, hounds hear) | "More than staring": each zone needs a different answer |
+| Warden staring contest (12 s, 2 grace blinks) | Trap at the altar, then a giant stalker held in your gaze for 15 s; blinks make it lunge | A fight you can lose slowly is scarier than a pass/fail timer |
+| `A`/`D` and arrows turned the head | Arrows move, `A`/`D` turn the body; the webcam turns the head | Movement needs the keys |

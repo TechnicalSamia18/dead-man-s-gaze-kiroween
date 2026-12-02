@@ -1,3 +1,5 @@
+> **Historical (written Nov 28–30).** This is the original plan. The game has since moved to free-roam exploration — see `README.md`, `complete_gameplay_loop_mechanics.md` and `docs/PROGRESS.md` for the current state.
+
 # Stages of Development & Execution Roadmap
 
 ## Parallel Ownership Model

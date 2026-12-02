@@ -1,3 +1,5 @@
+> **Historical (written Nov 28–30).** This is the original plan. The game has since moved to free-roam exploration — see `README.md`, `complete_gameplay_loop_mechanics.md` and `docs/PROGRESS.md` for the current state.
+
 # Dead Man's Gaze — Development Progress (Person B: World & Game Engine)
 
 **Last Updated:** Nov 28, 2026  

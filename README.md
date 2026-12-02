@@ -2,90 +2,120 @@
 
 > *They only move when you blink.*
 
-A browser-based, first-person survival horror game played entirely with your **eyes and voice** — no mouse, no controller, no hands required. Built for the [Kiroween 2026 Hackathon](https://kiroween2026.devpost.com) under the **Frankenstein** category.
+A first-person survival horror game for the browser, played with your **eyes and voice**. Walk deep into Hollow Creek Graveyard by lantern light, past things that move only when you blink, find the altar hidden at its heart — and survive what waits beneath it.
+
+Built for the [Kiroween 2026 Hackathon](https://kiroween2026.devpost.com) — **Frankenstein** category: real-time computer vision, speech recognition and 3D rendering stitched into one browser app.
+
+![Dead Man's Gaze](docs/media/title-image.png)
 
 ---
 
-## How It Works
+## How it plays
 
-You are a night-watch archivist trapped inside Hollow Creek Graveyard. Your hands are locked to a brass ward-lantern. The only things standing between you and the dead are your gaze and your voice.
+You arrive at the gate of Hollow Creek at midnight. It creaks open on its own, the graveyard pulls you inside, and the gate slams shut behind you. The only way out is through — north, along one winding way, to the altar.
 
-| Input | What it does |
-|-------|-------------|
-| **Blink** | Every blink lets the ghouls lunge closer |
-| **Hold eyes shut (2s+)** | Grave Sight — reveals hidden sigils and true ghouls, but they keep creeping |
-| **Turn your head** | Pans the camera — covering flanks keeps you alive |
-| **Speak a spell** | `begone` / `ignite` / `silence` / `reveal` / `rest` |
-| **Volume** | Whispering is safe — shouting wakes the whole graveyard |
+- **Your eyes are your weapon.** Whatever you hold in your gaze cannot move. But every time you **blink**, the dead lurch closer.
+- **Your voice is your only defence.** Speak five binding words — **begone**, **ignite**, **silence**, **reveal**, **rest** — to drive them back. Whisper: the hounds that hunt by sound are listening. Shout: everything hears you.
+- **Explore.** Six parts of the graveyard, each with its own dead: The Old Rows, The Broken Chapel, The Devil's Roulette, The Dead Wood, The Crypt Yards — and The Altar.
+- **The end.** Reach the altar and your body is no longer yours. It walks you to the stone, the clearing seals, and a giant stalker climbs out of the earth. Hold it in your gaze until dawn.
 
-Seal 5 cursed wards, then survive a 12-second staring contest against the Warden of the Hollow.
-
----
-
-## Tech Stack (The Frankenstein)
-
-- **Computer Vision:** `@mediapipe/tasks-vision` — real-time blink detection & head tracking
-- **Speech Recognition:** `Vosk` (offline) / Web Speech API fallback + Web Audio API RMS volume
-- **3D Rendering:** `Three.js` + `postprocessing` (Bloom, Vignette, Film Grain, Chromatic Aberration)
-- **Language:** TypeScript (strict) + Vite
-- **Testing:** Vitest + fast-check (property-based)
-
-All processing runs 100% in the browser. No video or audio is ever uploaded.
+| What's out there | How it hunts |
+|---|---|
+| **Weeping Stones** | Statues that step toward you every time you blink, and inch closer when you look away. |
+| **Crawlers** | Rush you whenever they are *not* in your gaze. Turn around and they are right there. |
+| **Whisper-Hounds** | Eyeless. They hunt by sound — every spoken word draws them. |
+| **The Wailing Ghost** | Each blink she is suddenly closer, right in front of you. Her touch cannot kill. It does not need to. |
+| **Hollow Decoys** | Look like Weeping Stones. Only phantoms — but you won't know until one is in your face. |
+| **The thing beneath the altar** | A giant stalker. Hold its gaze to fill the dawn meter; look away and it circles behind you. |
 
 ---
 
-## Running Locally
+## Controls
+
+Play with a **webcam and microphone**, or entirely on the **keyboard** — every action has a key.
+
+| Action | Webcam / mic | Keyboard |
+|---|---|---|
+| Walk forward / back | — | `↑` / `↓` |
+| Step sideways | — | `←` / `→` |
+| Turn | — | `A` / `D` |
+| Glance left / right | Turn your head (±65°) | — |
+| Blink (the dead move) | Blink | `Space` |
+| Grave Sight (see them through your eyelids) | Close your eyes for 2 s | Hold `C` |
+| Confirm / play again | Double-blink | `Enter` |
+| Speak a spell | Say *begone / ignite / silence / reveal / rest* | `1`–`5` |
+| Shout a spell (stronger, but everything hears) | Say it loudly | `Shift` + `1`–`5` |
+
+Press any key at the title to begin. Allow the camera and microphone when asked — after the gate slams, a short calibration measures your blinks ("keep your eyes open… now blink slowly, three times"). No camera? The game says *"Your senses fail you"* and you play on the keyboard.
+
+All camera and microphone processing happens **in your browser**. No video or audio leaves your device.
+
+---
+
+## Running locally
 
 ```bash
 npm install
 npm run dev
 ```
 
-Open `http://localhost:5173`. Allow camera and microphone when prompted.
+Open <http://localhost:5173>. Use Chrome or Edge for spoken spells (the Web Speech API).
 
-**No webcam/mic?** The game falls back to full keyboard controls automatically:
+### Commands
 
-| Key | Action |
-|-----|--------|
-| `Space` | Blink |
-| Hold `C` | Grave Sight |
-| `Enter` | Confirm / Double Blink |
-| `A` / `D` | Look left / right |
-| `1`–`5` | Cast spells |
-| `Shift` + `1`–`5` | Shout the spell (wider effect, attracts ghouls) |
+```bash
+npm run dev           # dev server (copies the MediaPipe files first)
+npm run build         # type-check + production build into dist/
+npm run typecheck     # TypeScript strict check
+npm run test          # Vitest unit + fast-check property-based tests
+npm run assets:build  # rebuild public/assets/models/ from the raw art in stuff/
+```
+
+### Dev shortcuts (dev server only)
+
+| URL | Starts |
+|---|---|
+| `/?skip` | Past the gate and calibration, at your post |
+| `/?skip&at=x,z,heading` | Anywhere in the graveyard, e.g. `?skip&at=-14,-112,0.6` (The Dead Wood) |
+| `/?altar` | On the last stretch before the altar |
+| `/?boss` | In the boss fight |
+| `/?lineup` | A line-up of every creature (model checks) |
+| `/?poster` | The key-art shot used for the title image |
+| `/sensors.html` | The Senses test page: live blink score, head yaw, calibration, last heard words |
 
 ---
 
-## Project Structure
+## Project structure
 
 ```
 src/
-  config/       — Spell definitions, game constants
-  input/        — Event bus contract, keyboard fallback (Person A adds sensors here)
-  game/         — Pure state machine, ghoul AI, fear system, boss fight
-  render/       — Three.js scene, post-processing pipeline
-  audio/        — Spatial audio engine
-  ui/           — HUD, menus, calibration screen
-tests/          — Vitest unit tests + fast-check property-based tests
-public/assets/  — CC0 audio and model assets (see CREDITS.md)
-.kiro/          — Steering docs, specs, hooks, MCP config
-docs/           — Progress tracker, decisions log, Kiro evidence log
+  config/        constants.ts (tuning), spells.ts            — shared contracts
+  input/         events.ts (the event bus contract), keyboardFallback.ts
+    vision/      MediaPipe face tracking: blinks, long closes, head yaw (Senses lane)
+    voice/       Web Speech spells, mic loudness (Senses lane)
+    calibration/ per-player blink thresholds (Senses lane)
+  game/          pure rules, no Three.js: world.ts (the map), player.ts, ghoulAI.ts,
+                 fearSystem.ts, bossFight.ts, stateMachine.ts
+  render/        Three.js scene: the graveyard (layout + route), creatures, boss,
+                 sky, mist, intro gate, chunk culling, light pool, post-processing
+  ui/            HUD, title, calibration whispers, inner monologue, end screens,
+                 movement keys
+  audio/         synthesised gate, boss and spell cues
+tests/           Vitest + fast-check (vision, voice, calibration, free roam, boss)
+scripts/         build-assets.mjs — the 3D asset pipeline
+public/assets/   optimised models + CREDITS.md;  public/models/ — face_landmarker.task
+docs/            progress, decisions, performance audit, Kiro log, title image
+.kiro/           steering, specs, hooks, MCP config
 ```
+
+The **Senses** lane (webcam, mic, calibration) and the **World** lane (everything you see and hear) meet only at the typed event bus in `src/input/events.ts`, so the whole game can be played and tested on the keyboard.
 
 ---
 
-## Commands
+## Credits
 
-```bash
-npm run dev        # Start dev server
-npm run build      # Type-check + production build
-npm run typecheck  # TypeScript strict check
-npm run test       # Run all tests
-npm run format     # Prettier format
-```
-
----
+3D models are from Sketchfab and other sources under CC-BY and other open licences, simplified and recompressed by our asset pipeline. Full attribution: [public/assets/CREDITS.md](public/assets/CREDITS.md).
 
 ## License
 
-MIT — see [LICENSE](./LICENSE)
+Code: MIT — see [LICENSE](./LICENSE). Third-party models keep their own licences (see credits).

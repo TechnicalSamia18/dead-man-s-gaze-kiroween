@@ -1,40 +1,46 @@
 # Project Brief: Dead Man's Gaze
 
-## 1. High-Level Overview
-**Dead Man's Gaze** is a first-person, browser-based survival horror game built specifically for the **Kiroween 2026 Hackathon** under the **Frankenstein** category. Trapped in a fog-shrouded Victorian cemetery at midnight, players must survive encroaching spirits using **only their eyes and their voice**—no mouse, controller, or hands required.
+## 1. Overview
+**Dead Man's Gaze** is a first-person survival horror game that runs in the browser. It was built for the **Kiroween 2026 Hackathon**, **Frankenstein** category.
 
-By fusing real-time webcam facial landmark tracking (`MediaPipe FaceLandmarker`), browser-based speech recognition (`Vosk` / `Web Speech API`), and 3D WebGL horror rendering (`Three.js` + `postprocessing` + `Web Audio API`) into a single client-side web application, **Dead Man's Gaze** turns involuntary human reflexes—blinking, holding your breath, and whispering under pressure—into core survival mechanics.
+Pulled through the gate of a graveyard at midnight, the player walks deep into it to find a hidden altar. On the way are things that move only when they blink, and at the end is the giant that waits beneath the altar. The tools are the player's **eyes** (webcam blink and head tracking with MediaPipe) and **voice** (spells with the Web Speech API, loudness with Web Audio). Everything is rendered in Three.js, and there is a full keyboard fallback.
 
----
+## 2. Why it matters
+* **A new kind of controller.** Horror is about the body. Making your own eyelids and voice the controller turns an involuntary blink into the moment of danger.
+* **Accessibility.** The game is designed around sensors that need no hands. It also has full keyboard parity.
+* **Privacy.** There is no backend. Camera and microphone are processed in the browser, and no video or audio leaves the device.
 
-## 2. The Problem & Why It Matters
-* **Novel Human-Computer Interaction:** Traditional web games rely on keyboard/mouse loops that feel disconnected from physical tension. Horror thrives on bodily vulnerability; making the player's actual eyelids and vocal cords the controller creates visceral, unforgettable tension.
-* **Hands-Free Gaming Accessibility:** Players with limited upper-limb mobility are often locked out of 3D action and survival games. Because every menu selection (`DOUBLE_BLINK`), camera turn (`HEAD_YAW`), and combat action (`SPELL_SPOKEN`) works completely hands-free—while also offering full keyboard fallbacks—the game is both an accessibility showcase and an intense thrill ride.
-* **Zero-Backend Privacy:** Webcam and microphone games often raise privacy fears. **Dead Man's Gaze** runs 100% locally in the user's browser with zero backend servers; no video frames or audio recordings are ever uploaded or stored externally.
+## 3. Core mechanics
+1. **Blink-bound dead (`BLINK`).** Whatever you watch is frozen. Each blink gives every creature its move.
+2. **Free exploration.** Walk six zones, about 210 m deep, to the altar.
+3. **Distinct creatures.** Stones that step on blinks, crawlers that rush when unwatched, hounds that hunt by sound, a ghost that appears in your face, and phantom decoys.
+4. **Grave Sight (`LONG_CLOSE`).** Close your eyes to see what is real, at the cost of being blind.
+5. **Voice spells (`SPELL_SPOKEN`).** *begone, ignite, silence, reveal, rest*, for survival.
+6. **Whisper vs. shout (`VOLUME`).** Loudness matters: shouting calls the hounds.
+7. **The altar.** The player is trapped and the giant stalker rises. Hold it in your gaze for 15 s until dawn.
 
----
+## 4. Hackathon and Kiro
+* **Category:** Frankenstein (stitching technologies together into one app).
+* **Deadline:** Friday, December 4, 2026, 2:00 PM PT.
+* **How Kiro is used:**
+  * Specs per area.
+  * Steering for the event contract, tone, performance and lane boundaries.
+  * Hooks.
+  * MCP servers: Context7 for docs and Playwright for browser checks.
+  * Property-based tests with fast-check.
+  * Details: [docs/KIRO_LOG.md](docs/KIRO_LOG.md).
 
-## 3. Core Gameplay & Mechanics Summary
-1. **Quantum-Stalking Ghouls (`BLINK`):** Ghouls remain completely frozen while you look at them with open eyes. Every time you blink (`60 ms – 2000 ms`), they lunge closer in the dark.
-2. **Grave Sight (`LONG_CLOSE`):** Closing your eyes deliberately for `2+ seconds` activates an inverted spectral vision mode that reveals hidden ward sigils and exposes phantom decoys—at the terrifying cost of leaving you blind while ghouls creep steadily forward.
-3. **Phonetic Spellcasting (`SPELL_SPOKEN`):** Players speak five distinct incantations (`begone`, `ignite`, `silence`, `reveal`, `rest`) to banish ghouls, flare their lantern, calm their panic, scan the fog, and seal cursed graves.
-4. **Whisper vs. Shout (`VOLUME`):** The microphone measures live vocal loudness (RMS). Whispering casts spells cleanly; panicking and shouting awakens dormant spirits across the cemetery and spikes your Fear Meter.
-5. **Peripheral Gaze (`HEAD_YAW`):** Turning your head left and right shifts your freezing lantern gaze across the graveyard; leaving a flank unguarded lets spirits creep in from the shadows.
-6. **Climax Boss — The Staring Contest:** After sealing all five graveyard wards, the **Warden of the Hollow** rises from the central crypt. Players must hold their eyes open without a single blink for **10–15 seconds** while screen distortion, chromatic aberration, and binaural whispers try to force a flinch.
+## 5. Architecture
+**Senses** (webcam, mic, calibration: Person A) and **World** (game rules, rendering, UI, audio: Person B) meet only at the typed event bus `src/input/events.ts`. Game rules are pure functions in `src/game/`, with no Three.js, so they can be unit-tested and the whole game can be played on the keyboard.
 
----
-
-## 4. Hackathon Strategy & Kiro Integration (Kiroween 2026)
-* **Category:** **Frankenstein** ("Stitch together a chimera of technologies into one app").
-* **Submission Deadline:** Friday, December 4, 2026, at 2:00 PM PT (Saturday, December 5, 3:00 AM PKT; internal submission target evening of Dec 4 PKT).
-* **How Kiro Powers the Build:**
-  * **Spec-Driven Development:** Separate specs for `vision-input`, `voice-input`, `game-core`, and `rendering`.
-  * **Workspace Steering (`.kiro/steering/`):** Enforces the strict event bus contract (`src/input/events.ts`), 60 FPS performance budget, and gothic horror tone.
-  * **MCP Integrations:** `Context7` for up-to-date Three.js/MediaPipe documentation and `Playwright` for automated browser verification and screenshots.
-  * **Property-Based Testing (`fast-check`):** Validates state machine invariants (e.g., ghouls never advance while eyes are open in view, fear meter stays strictly bounded `[0, 100]`).
-  * **Agent Hooks:** Automated test runs and CC0 asset verification on file save.
-
----
-
-## 5. Architecture at a Glance
-The project strictly decouples **Senses** (webcam/mic/keyboard input) from **World** (3D Three.js graveyard, game state machine, spatial audio, UI) using a single typed Event Bus (`src/input/events.ts`). This allows the entire 3D game world to be built, played, and tested deterministically using keyboard fallbacks in parallel with sensor development.
+## 6. Status (Dec 2)
+* **Done:**
+  * The free-roam game is playable end to end.
+  * Webcam and mic are integrated.
+  * 169 tests pass.
+* **Next:**
+  * More monsters, including a ranged attacker.
+  * Run.
+  * Gate subtitle and sound.
+  * Deployment to a public URL.
+  * Demo video (Person A).

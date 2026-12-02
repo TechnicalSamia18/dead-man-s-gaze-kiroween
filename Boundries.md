@@ -2,6 +2,8 @@
 inclusion: always
 ---
 
+> **Superseded** by `.kiro/steering/boundaries.md`. Kept for history; some details (Vosk, CC0-only) no longer apply.
+
 # Agent Boundaries, Code Standards & Workflow Rules
 
 You are building **Person B's track (World, Rendering, Game Loop, UI, Audio)** for **Dead Man's Gaze** (Kiroween 2026 Hackathon). You MUST strictly obey every boundary, library rule, and tracking protocol below on every single task.

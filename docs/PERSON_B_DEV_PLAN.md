@@ -1,3 +1,5 @@
+> **Historical (written Nov 28–30).** This is the original plan. The game has since moved to free-roam exploration — see `README.md`, `complete_gameplay_loop_mechanics.md` and `docs/PROGRESS.md` for the current state.
+
 # Person B — Development Plan
 **Role:** World, Rendering, Game Loop, UI, Audio  
 **Deadline:** Dec 4, 2026 — Feature Freeze: Dec 2, 2026  
