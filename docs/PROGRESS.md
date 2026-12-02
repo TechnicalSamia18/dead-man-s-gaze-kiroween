@@ -132,14 +132,14 @@ Design change agreed with Samia: the player walks the graveyard; the altar is hi
 - [✓] MediaPipe adapter (`src/input/vision/visionAdapter.ts`) — Task 3 complete
   - Loads FaceLandmarker from `/models/face_landmarker.task`, GPU delegate + CPU fallback
   - Opens getUserMedia stream, hidden video element
-  - Detection loop ≤30 Hz via setTimeout+rAF yield pattern
+  - Detection loop ≤20 Hz (`DETECTION_INTERVAL_MS` = 50 ms; ~8/s in the worker) via setTimeout+rAF yield pattern
   - Blink score = avg(eyeBlinkLeft, eyeBlinkRight) → blinkReducer → eventBus
   - Head yaw pipeline: extractYaw → smoothYaw → clamp → HEAD_YAW event
   - No-face timeout: SENSOR_LOST after 3 s continuous absence, resets on return
   - setThresholds() replaces live BlinkState via makeInitialState()
   - `npm run typecheck` → ✅  `npm test` → ✅ (35 tests passing)
 - [~] Blink recorder + replay tests + Kiro hook (recorder and hook done; replay tests not yet)
-- [ ] Wire startVision() into main.ts (shared file, waiting on Samia)
+- [✓] Wire startVision() into main.ts (done by Samia; the calibration screen runs the real calibration)
 - [✓] voice-input spec (requirements, design, tasks)
 - [✓] Spell matcher (`src/input/voice/spellMatcher.ts`, `tests/spellMatcher.test.ts`)
   - `matchSpell(transcript)` — pure function, no browser APIs
@@ -163,7 +163,8 @@ Design change agreed with Samia: the player walks the graveyard; the altar is hi
   dropped-spells-after-restart bug
 - [✓] SPELL_SPOKEN.volume uses the peak mic rms over ~1.5 s (`rmsHistory.ts` ring
   buffer); it was ~0 because Chrome finalises results after the speaker stops
-- [ ] `SHOUT_RMS_THRESHOLD` to 0.3 (Samia, `src/config/constants.ts`)
+- [✓] `SHOUT_RMS_THRESHOLD` to 0.3 (Samia, `src/config/constants.ts`)
 - [ ] Audio engine (waiting for Samia's confirmation)
-- [ ] Integration with the World lane
-- Total: 126 tests passing (`npm test`), `npm run typecheck` clean
+- [✓] Vision detection in a Web Worker (~+35% FPS) with main-thread fallback; MediaPipe WASM bundled locally
+- [ ] Integration with the World lane (wired by Samia; needs a full live playthrough)
+- Total: 185 tests passing (`npm test`, both lanes), `npm run typecheck` clean

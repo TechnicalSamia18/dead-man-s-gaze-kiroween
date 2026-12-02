@@ -1,12 +1,12 @@
-﻿/**
+/**
  * Calibration orchestrator — runs a ~6 s measurement routine and emits CALIBRATION_DONE.
  *
  * Phases:
  *   IDLE                 Initial state; calibration has never run.
- *   OPEN_EYES  (0–2 s)   Player holds eyes open; collect open-eye scores.
- *   BLINK_NOW  (2–5 s)   Player blinks slowly 3×; collect closure peaks, detected
+ *   OPEN_EYES  (0–3 s)   Player holds eyes open; collect open-eye scores.
+ *   BLINK_NOW  (3–6 s)   Player blinks slowly 3×; collect closure peaks, detected
  *                        relative to the player's own open baseline.
- *   DONE       (>5 s)    Thresholds computed, CALIBRATION_DONE emitted.
+ *   DONE       (>6 s)    Thresholds computed, CALIBRATION_DONE emitted.
  *
  * Lane: Senses (src/input/calibration/)
  * No Three.js, no game logic, no DOM beyond performance.now().
@@ -18,8 +18,10 @@ import { DEFAULT_CLOSE_THRESHOLD, DEFAULT_OPEN_THRESHOLD } from '../vision/blink
 // importing it back made a two-way cycle. The adapter registers a handler instead.
 
 // ── Phase durations (ms) ──────────────────────────────────────────────────────
-const PHASE_1_END_MS = 2000; // 0–2 s: open eyes
-const PHASE_2_END_MS = 5000; // 2–5 s: deliberate blinks (3 s window)
+// OPEN_EYES is 3 s (was 2 s): the vision worker delivers ~8 detections/s, so 2 s
+// gave only ~13 open samples against a minimum of 10, too close for slower machines.
+export const PHASE_1_END_MS = 3000; // 0–3 s: open eyes
+export const PHASE_2_END_MS = 6000; // 3–6 s: deliberate blinks (3 s window, unchanged)
 // Phase 3 fires after PHASE_2_END_MS; purely computed, no score collection
 
 // ── Minimum sample counts for valid calibration ───────────────────────────────
@@ -198,7 +200,7 @@ export function getLastCalibrationResult(): CalibrationResult | null {
 let inFlight: Promise<void> | null = null;
 
 /**
- * Starts the calibration routine. Resolves after ~5 s, once CALIBRATION_DONE has been emitted.
+ * Starts the calibration routine. Resolves after ~6 s, once CALIBRATION_DONE has been emitted.
  * A second call while already running does not start a new routine; it returns the same
  * promise, so it also resolves only after CALIBRATION_DONE. (Previously it resolved
  * immediately, which let callers report "finished" before any CALIBRATION_DONE.)

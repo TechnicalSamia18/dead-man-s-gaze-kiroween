@@ -141,3 +141,31 @@ Change: detection interval 33 ms → 50 ms (`DETECTION_INTERVAL_MS`), and the ca
 The change is kept because it is harmless and will save detection work once FPS rises above 20; the real fix for the vision cost is the Web Worker (next Senses-lane task).
 
 Blink sampling: at 50 ms, any closure of at least 100 ms (2 × the interval) is guaranteed ≥ 2 samples and is always detected; a closure of exactly `BLINK_MIN_MS` (60 ms) can get only 1 sample and may be missed (the old 33 ms rate had the same limit; it was guaranteed only from 66 ms). Natural blinks are ~100–400 ms. At today's ~11 FPS the real sampling interval is ~90 ms, so only blinks of ~180 ms or longer are guaranteed 2 samples; the worker would remove that dependence on render FPS. Covered by `tests/detectionRate.test.ts`.
+
+## Web Worker result
+
+Change: FaceLandmarker now runs in a Web Worker (`visionWorker.ts`). Each cycle the main thread transfers the current video frame (`createImageBitmap`, ~0 ms) and gets back only `faceFound`, the averaged blink score and the matrix; the reducer, calibration, yaw and all emits stay on the main thread. A busy worker means the cycle is skipped, never queued. If the worker can't start or crashes, detection falls back to the main thread automatically (verified: when the worker's WASM import failed during development, vision switched to main-thread detection by itself).
+
+Delegate inside the worker (steady state, no face in view):
+
+| Worker delegate | `detectForVideo` time in worker | Round trip |
+|---|---|---|
+| GPU | ~140 ms | ~160 ms |
+| CPU (XNNPACK) | ~78–86 ms | ~110 ms |
+
+On this integrated GPU the GPU delegate queues behind the game's rendering, so the worker defaults to CPU (`?visionDelegate=GPU` to compare).
+
+Alternating runs, same build (`?visionWorker=0` forces the main-thread path), same method as above:
+
+| Run | Detector | FPS (5 s windows) | Detections/s | Other JS (ms/frame) |
+|---|---|---|---|---|
+| A1 | main thread | 11.2, 9.9, 7.7 | 11.0, 9.7, 7.5 | 48–83 |
+| B1 | worker (CPU) | 15.8, 15.2, 17.1 | 8.2, 7.6, 8.6 | 9–14 |
+| A2 | main thread | 12.9, 15.4, 14.1 | 12.1, 15.0, 13.5 | 35–43 |
+| B2 | worker (CPU) | 15.3, 16.5, 16.8 | 8.2, 8.3, 8.5 | 9–10 |
+| Vision stopped | — | 18.6, 17.4 | — | 4–9 |
+
+- **Frame rate:** ≈ 11.9 FPS (main thread) → ≈ 16.1 FPS (worker), about **+35 %**, within ~10 % of running without vision. Main-thread JavaScript outside rendering drops from ~35–83 ms to ~9–14 ms per frame.
+- **Detection rate:** ≈ 11.5/s → ≈ 8.2/s. On the main thread the rate follows the frame rate (7.5/s when the game dipped to 7.7 FPS); in the worker it is steady at ~110–125 ms spacing regardless of rendering. With spacing ≥ `BLINK_MIN_MS`, one sample inside a closure is enough, so in the worker any blink of ≳ 120 ms is always detected (main thread at ~11 FPS: ≳ 90 ms, but worse whenever FPS drops). Covered by `tests/detectionRate.test.ts`.
+- **Startup:** vision was ready in ~6 s instead of ~14 s on the sensors page, and the multi-second frame stalls during MediaPipe initialisation moved off the main thread.
+- Production build checked with `vite preview`: worker chunk emitted, worker ready (CPU delegate, module worker), detections arriving.

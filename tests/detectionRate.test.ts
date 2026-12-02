@@ -27,11 +27,11 @@ function samplesInside(phase: number, duration: number): number {
   return n;
 }
 
-/** Runs the reducer over one step-shaped blink sampled every T ms; returns BLINK count. */
-function blinksDetected(phase: number, duration: number): number {
+/** Runs the reducer over one step-shaped blink sampled every `interval` ms; returns BLINK count. */
+function blinksDetected(phase: number, duration: number, interval: number = T): number {
   let state = makeInitialState();
   let blinks = 0;
-  for (let t = phase; t < START + duration + 4 * T; t += T) {
+  for (let t = phase; t < START + duration + 4 * interval; t += interval) {
     const score = t >= START && t < START + duration ? CLOSED : OPEN;
     const { state: next, events } = blinkReducer(state, score, t);
     state = next;
@@ -64,5 +64,26 @@ describe(`detection every ${T} ms vs. blink timing`, () => {
       (n) => n === 0,
     );
     expect(missedAtSomePhase).toBe(true);
+  });
+});
+
+// The vision worker's detections arrive at its round-trip pace (~110–125 ms on the
+// test laptop), independent of the render frame rate.
+describe('worker-paced detection (~120 ms between samples)', () => {
+  const W = 120;
+  it('any closure at least as long as the sample spacing is detected exactly once', () => {
+    // With spacing ≥ BLINK_MIN_MS, one closed sample is enough: the next (open)
+    // sample comes ≥ BLINK_MIN_MS later, so the reducer counts a valid blink.
+    expect(W).toBeGreaterThanOrEqual(BLINK_MIN_MS);
+    fc.assert(
+      fc.property(fc.integer({ min: 0, max: W - 1 }), fc.integer({ min: W, max: 400 }), (phase, duration) =>
+        blinksDetected(phase, duration, W) === 1,
+      ),
+    );
+  });
+
+  it('a 100 ms blink can be missed at this spacing (shorter than one interval)', () => {
+    const missed = Array.from({ length: W }, (_, phase) => blinksDetected(phase, 100, W)).some((n) => n === 0);
+    expect(missed).toBe(true);
   });
 });

@@ -158,3 +158,16 @@ steering, MCP, property-based testing, powers.
   detection already runs once per frame (frames are longer than 50 ms), and MediaPipe
   downscales frames itself. Kept as harmless; the real fix is a Web Worker. World-lane
   items (shadows, instancing, lights, textures) handed to Samia in the audit.
+
+## 2026-12-01 (vision Web Worker)
+- Moved FaceLandmarker into a Web Worker; the reducer, calibration, yaw and emits stay on
+  the main thread, and it falls back to main-thread detection if the worker fails.
+- Alternating runs: ~11.9 FPS (main thread) -> ~16.1 FPS (worker), about +35%; main-thread
+  JS outside rendering ~35-83 ms -> ~9-14 ms per frame. Detection rate ~11.5/s -> a steady
+  ~8.2/s (no longer tied to render FPS); blinks of ~120 ms or longer are always detected.
+- Found while measuring: the GPU delegate was slower inside the worker on the integrated GPU
+  (~140 ms vs ~80 ms on CPU), so the worker defaults to CPU. In Vite dev, MediaPipe's WASM glue
+  needed a self.import hook because plain dynamic imports of /public files are rewritten.
+- Live test with the worker: calibration got only 13 open samples in the 2 s OPEN_EYES phase
+  (minimum 10). Lengthened OPEN_EYES to 3 s; integration tests now run at 50 ms and 120 ms
+  sample spacing and calibrate at both.

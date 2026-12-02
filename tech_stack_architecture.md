@@ -4,7 +4,7 @@
 * **Language:** TypeScript, strict mode.
 * **Build / dev server:** Vite.
 * **3D:** `three` (r187), plus `postprocessing` for bloom, vignette, noise, chromatic aberration, outline, hue/saturation and AGX tone mapping, on half-float buffers.
-* **Computer vision (Senses):** `@mediapipe/tasks-vision` FaceLandmarker. It uses blendshapes for blinks and the transformation matrix for head yaw, at 20 detections per second on a 640×480 camera stream.
+* **Computer vision (Senses):** `@mediapipe/tasks-vision` FaceLandmarker. It uses blendshapes for blinks and the transformation matrix for head yaw, at 20 detections per second on a 640×480 camera stream, in a Web Worker (main-thread fallback).
 * **Speech and loudness (Senses):** the browser's Web Speech API (Chrome/Edge) for spells, and a Web Audio `AnalyserNode` for mic RMS.
 * **Sound output:** Web Audio API. Every effect is synthesised in code, so there are no audio files.
 * **Tests:** `vitest` plus `fast-check` property-based tests.

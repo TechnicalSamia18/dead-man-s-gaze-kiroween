@@ -1,4 +1,4 @@
-﻿# Implementation Plan: Voice Input
+# Implementation Plan: Voice Input
 
 **Lane:** Senses only. Do not edit `src/game/`, `src/render/`, `src/audio/`, `src/ui/`, or `src/main.ts`.
 **Read-only contracts:** `src/input/events.ts`, `src/config/spells.ts`, `src/config/constants.ts`.

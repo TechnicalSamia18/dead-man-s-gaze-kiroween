@@ -1,4 +1,4 @@
-﻿# Voice Input — Design
+# Voice Input — Design
 
 **Lane:** Senses (`src/input/voice/`, `tests/`)
 **Read-only contracts:** `src/input/events.ts`, `src/config/spells.ts`, `src/config/constants.ts`
