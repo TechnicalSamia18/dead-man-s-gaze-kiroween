@@ -22,7 +22,7 @@ export interface LightSource {
   readonly phase: number;
 }
 
-const POOL_SIZE = 8;
+const POOL_SIZE = 6; // + lantern + boss glow = 8 point lights in total
 const REASSIGN_EVERY_S = 0.3;
 
 const _sources: LightSource[] = [];

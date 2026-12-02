@@ -110,7 +110,7 @@ export function initScene(container: HTMLElement): () => void {
   const moon = new THREE.DirectionalLight(0x93b3e6, 1.0);
   moon.position.copy(MOON_DIR).multiplyScalar(40);
   moon.castShadow = true;
-  moon.shadow.mapSize.set(2048, 2048);
+  moon.shadow.mapSize.set(1024, 1024); // the fog hides the difference; half the cost
   moon.shadow.camera.near = 1;
   moon.shadow.camera.far = 90;
   moon.shadow.camera.left = -32;

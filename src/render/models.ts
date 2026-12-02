@@ -86,7 +86,7 @@ export function loadAllModels(onLoaded: (key: ModelKey) => void): void {
     loader.load(
       spec.url,
       (gltf) => {
-        prepareMeshes(gltf.scene, spec.grime ?? 1);
+        prepareMeshes(gltf.scene, spec.grime ?? 1, CASTS_SHADOW.has(key));
         const root = spec.height === undefined ? gltf.scene : normalise(gltf.scene, spec.height);
         root.rotation.y = spec.yaw ?? 0;
         _loaded.set(key, { root, animations: gltf.animations });
@@ -149,14 +149,32 @@ export function propSize(kit: KitKey, name: string, target: THREE.Vector3): THRE
   return _box.getSize(target);
 }
 
+/**
+ * Only big silhouettes cast moon shadows: the shadow pass otherwise redraws the
+ * whole graveyard (Person A's performance audit, Dec 1: ~840 extra draw calls).
+ * Small kit props — graves, pumpkins, skulls, paving — only receive shadows.
+ */
+const CASTS_SHADOW: ReadonlySet<ModelKey> = new Set<ModelKey>([
+  'golem',
+  'stalker',
+  'spider',
+  'warden',
+  'chapel',
+  'entrance',
+  'altar',
+  'statue',
+  'arena',
+  'tree',
+]);
+
 // ── Internals ──────────────────────────────────────────────────────────────
 
-function prepareMeshes(root: THREE.Object3D, grime: number): void {
+function prepareMeshes(root: THREE.Object3D, grime: number, castShadow: boolean): void {
   const seen = new Set<THREE.Material>();
   root.traverse((child) => {
     const mesh = child as THREE.Mesh;
     if (!mesh.isMesh) return;
-    mesh.castShadow = true;
+    mesh.castShadow = castShadow;
     mesh.receiveShadow = true;
     if (grime < 1) {
       for (const m of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
