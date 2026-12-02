@@ -38,8 +38,29 @@ import {
 import { BOSS_BIND_MS, BOSS_HOLD_MS } from '../src/game/bossFight';
 import { GEMS_TO_OPEN_ALTAR, SPAWNS, ZONES, zoneAt } from '../src/game/world';
 import { GEM_BEARERS, GEM_COLORS } from '../src/game/gems';
-import { BRUTE_WOUNDS, isKiller } from '../src/game/ghoulAI';
-import { GUARDIAN_NAMES } from '../src/ui/howToPlayContent';
+import {
+  BRUTE_WOUNDS,
+  SHADE_EXPOSED_MS,
+  WAKE_RADIUS,
+  isKiller,
+  makeGhoul,
+} from '../src/game/ghoulAI';
+import {
+  CREATURE_NAMES,
+  GUARDIAN_NAMES,
+  SILENCED_KINDS,
+  UNMOVED_BY_BEGONE,
+} from '../src/ui/howToPlayContent';
+import { applyEvent, initialState } from '../src/game/stateMachine';
+import type { GameState } from '../src/game/stateMachine';
+import {
+  RUN_FACTOR,
+  STAMINA_DRAIN_PER_S,
+  STAMINA_MAX,
+  STAMINA_RECOVER_AT,
+} from '../src/game/player';
+import { AMBUSH_MAX_ALIVE, WANDERERS, WANDERER_LOSE_DISTANCE } from '../src/game/ambush';
+import type { CreatureKind } from '../src/game/world';
 
 const guide = buildGuide();
 
@@ -267,6 +288,97 @@ describe('gemstones and the guardians', () => {
     expect(text).not.toMatch(/lunges/);
     expect(text).toContain(seconds(BOSS_BIND_MS));
     expect(text).toContain(`Say ${SPELLS.rest.label.toLowerCase()}`);
+  });
+});
+
+describe('running, ambushes and the creatures, as the game has them now', () => {
+  const ALL_KINDS = Object.keys(WAKE_RADIUS) as CreatureKind[];
+
+  it('Moving explains running and breath from the player constants', () => {
+    const text = sectionText('moving');
+    expect(text).toContain(`${RUN_FACTOR}×`);
+    expect(text).toContain(seconds((STAMINA_MAX / STAMINA_DRAIN_PER_S) * 1000));
+    expect(text).toContain(`${Math.round((STAMINA_RECOVER_AT / STAMINA_MAX) * 100)}%`);
+    expect(text).toMatch(/hounds hear running feet/);
+  });
+
+  it('Moving says guardians wait and everything else appears as you walk (ambush.ts)', () => {
+    const text = sectionText('moving');
+    expect(text).not.toMatch(/buried/);
+    expect(text).toContain(`The ${GEM_BEARERS.length} guardians wait`);
+    expect(text).toContain(`at most ${AMBUSH_MAX_ALIVE} at a time`);
+    expect(text).toContain(metres(WANDERER_LOSE_DISTANCE));
+    expect(text).toContain(ZONES.find((z) => z.id === 'RING')?.name ?? '?');
+  });
+
+  it('The dead lists exactly the wanderers, in order, and says whether each kills', () => {
+    const lines = section('dead').lines.filter((l) => l.lead !== undefined);
+    const named = lines.map((l) => l.lead?.text);
+    expect(named.slice(0, WANDERERS.length)).toEqual(WANDERERS.map((k) => CREATURE_NAMES[k]));
+    WANDERERS.forEach((kind, i) => {
+      expect(lines[i]?.text.startsWith(isKiller(kind) ? 'Kills.' : 'Cannot kill.')).toBe(true);
+    });
+    expect(sectionText('dead')).toMatch(/appear as you walk/);
+    expect(sectionText('dead')).not.toMatch(/buried/);
+  });
+
+  it('every creature kind in the game is in the guide exactly once (guardians or the dead)', () => {
+    const leads = [...section('guardians').lines, ...section('dead').lines]
+      .map((l) => l.lead?.text)
+      .filter((t): t is string => t !== undefined);
+    for (const kind of ALL_KINDS) {
+      expect(leads.filter((t) => t === CREATURE_NAMES[kind])).toHaveLength(1);
+    }
+  });
+
+  /** One awake creature 5 m straight ahead of the player, in play. */
+  function facing(kind: CreatureKind): GameState {
+    const g = { ...makeGhoul(kind, { x: 0, z: -5 }), awake: true };
+    return { ...initialState(), phase: 'PLAY', ghouls: [g] };
+  }
+  const cast = (state: GameState, spell: SpellId): GameState =>
+    applyEvent(state, { type: 'SPELL_SPOKEN', spell, confidence: 1, volume: 0.1 });
+
+  it('SILENCE quiets exactly the kinds the guide names (checked in the state machine)', () => {
+    const silenced = ALL_KINDS.filter(
+      (kind) => (cast(facing(kind), 'silence').ghouls[0]?.silencedUntil ?? 0) > 0,
+    );
+    expect([...silenced].sort()).toEqual([...SILENCED_KINDS].sort());
+    const line = section('voice').lines.find(
+      (l) => l.lead?.text === SPELLS.silence.label.toLowerCase(),
+    );
+    for (const kind of SILENCED_KINDS) expect(line?.text).toContain(CREATURE_NAMES[kind]);
+  });
+
+  it('BEGONE cannot move exactly the kinds the guide names (checked in the state machine)', () => {
+    const unmoved = ALL_KINDS.filter(
+      (kind) => cast(facing(kind), 'begone').spellFizzle === 'UNMOVED',
+    );
+    expect([...unmoved].sort()).toEqual([...UNMOVED_BY_BEGONE].sort());
+    const line = section('voice').lines.find(
+      (l) => l.lead?.text === SPELLS.begone.label.toLowerCase(),
+    );
+    for (const kind of UNMOVED_BY_BEGONE) expect(line?.text).toContain(CREATURE_NAMES[kind]);
+  });
+
+  it('REVEAL mentions how long it shows the Shade', () => {
+    const line = section('voice').lines.find(
+      (l) => l.lead?.text === SPELLS.reveal.label.toLowerCase(),
+    );
+    expect(line?.text).toContain(seconds(SHADE_EXPOSED_MS));
+  });
+
+  it('Shift alone runs; Shift with a spell key shouts — nowhere does Shift alone shout', () => {
+    expect(allText).not.toMatch(/\(or Shift\)/);
+    expect(sectionText('voice')).toContain('Shift + a spell key');
+    const keysText = sectionText('keys');
+    expect(keysText).toContain('Shift alone: run');
+    const digits = Object.values(SPELLS)
+      .map((s) => s.key)
+      .sort();
+    expect(keysText).toContain(
+      `Shift + ${digits[0] ?? ''}–${digits[digits.length - 1] ?? ''}: shout`,
+    );
   });
 });
 

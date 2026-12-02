@@ -29,7 +29,7 @@
   built from the code (`src/ui/howToPlayContent.ts`); keys checked against the real key
   listeners; privacy lines kept identical to the README by a test.
 - Branch `a/vision-input` is up to date with `origin/main` as of 2026-12-02 (fast-forward to
-  `0301d55`), no conflicts. 337 tests passing (both lanes), typecheck clean. Merged Samia's gems/guardians update (`f13297c`, fast-forward).
+  `0301d55`), no conflicts. 347 tests passing (both lanes), typecheck clean. Merged Samia's gems/guardians update (`f13297c`, fast-forward).
 
 ## Source of truth
 - Samia rewrote the gameplay docs for the free-roam game on 2026-12-02 (`6e63d01`):
@@ -39,7 +39,7 @@
 
 ## What works
 - `npm run dev` (copies the MediaPipe WASM first), `npm run build`, `npm run typecheck`,
-  `npm test` (337 passing).
+  `npm test` (347 passing).
 - Keyboard fallback drives the game.
 - `/sensors.html` (dev server only): Senses test page with Start, Calibrate, live blink
   score, calibration result, sensor status, last-heard transcript and an event log.
@@ -101,12 +101,19 @@
 - The zone name shows top-left on the title screen (the `zone-arrive` animation seems to
   override `#hud.hud-hidden`). Samia's HUD; not changed.
 
-- **How-to-play guide partly stale after Samia's Dec 2 update.** Updated: gems and the sealed
-  altar, the guardians, the boss (no blinking; REST finishes it), Shift = run in Keys, the
-  lantern line. Not yet: running and stamina in Moving; wanderers now appear out of nowhere
-  (`ambush.ts`) instead of sleeping where buried (Moving and The dead); BEGONE can't move the
-  Pocong (voice section); the spec's requirements introduction. The Brute's spawn (8, −186) lies
-  outside every zone, so the guide says "On the way" for it.
+- **How-to-play guide matches the game after Samia's Dec 2 update.** Gems and the sealed altar,
+  the guardians, wanderers that appear as you walk, running, the no-blink boss with the REST
+  finish, SILENCE (hounds + Mourner), BEGONE vs the Pocong, REVEAL vs the Shade. Tests tie it to
+  the code (constants, `GEM_BEARERS`, `WANDERERS`, and SILENCE/BEGONE cast through the real
+  state machine). The Brute's spawn (8, −186) lies outside every zone, so the guide says
+  "On the way" for it.
+- **Samia's design docs are behind her code** (last updated in `6e63d01`, before the gems).
+  None of README, `complete_gameplay_loop_mechanics.md`, `actions_event_mappings.md`,
+  `features_specification.md` or the PRD mention gems, guardians or the sealed altar. They also
+  still say: any key begins at the title (now Enter or click); the boss lunges on every blink
+  and a full meter wins (now: no blinking, then REST within 7 s); running is "planned" (built);
+  the README's "shout a spell (stronger…)" (a shout only adds fear and draws hounds). Also in
+  code: `monologue.ts` says "Five." literally while the count is `GEMS_TO_OPEN_ALTAR`.
 
 ## Exact next task
 Ask Samia to review the flagged World-lane edits from spell-feedback (`src/ui/hud.ts`,

@@ -287,3 +287,15 @@ steering, MCP, property-based testing, powers.
 - A new test found that the Brute's spawn point lies outside every zone; the guide says "On
   the way" for it.
 - 337 tests (Samia's 332 + 5 new).
+## 2026-12-02 (guide aligned with the current game)
+- Fixed in one pass: Shift alone runs and Shift + 1–5 shouts (Voice and Keys; Samia's title
+  line already said so, so `titleScreen.ts` was not edited); running and breath from
+  `player.ts`; "sleeps where it was buried" replaced with guardians in their zones and wanderers
+  that appear as you walk (`ambush.ts`); BEGONE can't move the Pocong; SILENCE also quiets the
+  Mourner; REVEAL shows the Shade; the spec's requirements introduction rewritten.
+- Tests tied to behaviour, not text: SILENCE and BEGONE are cast at every creature kind
+  through the real state machine, and the guide's lists must match what happens; every
+  creature kind must appear once; the key test drives Shift alone (run) and Shift + digit
+  (shout) through the real listeners. 347 tests.
+- Cross-check against Samia's docs found they predate her gems update (any key at the title,
+  the boss lunging on blinks, running "planned", the "stronger" shout); listed in HANDOVER.

@@ -232,6 +232,9 @@ Samia's story for the night, built in the World lane only:
   gem bearer (`GEM_BEARERS`) in its gem colour (`GEM_COLORS`), where it waits, whether it kills,
   and how to win its stone (ignite, then rest; the Brute takes `BRUTE_WOUNDS`). Boss lines now
   match the no-blink fight and the REST finish; Keys covers Shift = run. Tests check all of it
-  against the code. Still stale in the guide (follow-up): running/stamina in Moving, wanderers
-  that appear out of nowhere (The dead / Moving), Pocong and BEGONE in the voice section
-- Total: 337 tests passing (`npm test`, both lanes), `npm run typecheck` clean
+  against the code.
+- [✓] How-to-play guide aligned with the current game (Dec 2): running and breath, guardians
+  vs wanderers (`ambush.ts`), Shift alone runs / Shift + 1–5 shouts, SILENCE quiets the hounds
+  and the Mourner, BEGONE can't move the Pocong, REVEAL shows the Shade; spec intro rewritten.
+  Key test covers Shift alone and Shift + digit
+- Total: 347 tests passing (`npm test`, both lanes), `npm run typecheck` clean

@@ -140,6 +140,30 @@ describe('keyboard bindings, by behaviour', () => {
     }
   });
 
+  it('Shift alone runs and casts nothing (both Shift keys)', () => {
+    for (const code of ['ShiftLeft', 'ShiftRight']) {
+      emitted = [];
+      key('keydown', code, true);
+      expect(readIntent().run).toBe(true);
+      key('keyup', code, false);
+      expect(readIntent().run).toBe(false);
+      expect(emitted.filter((e) => e.type === 'SPELL_SPOKEN' || e.type === 'VOLUME')).toEqual([]);
+    }
+  });
+
+  it('Shift with a spell key shouts that spell', () => {
+    for (const spell of Object.values(SPELLS)) {
+      emitted = [];
+      key('keydown', 'ShiftLeft', true);
+      key('keydown', `Digit${spell.key}`, true);
+      key('keyup', `Digit${spell.key}`, true);
+      key('keyup', 'ShiftLeft', false);
+      const cast = emitted.find((e) => e.type === 'SPELL_SPOKEN');
+      expect(cast?.type === 'SPELL_SPOKEN' ? cast.spell : null).toBe(spell.id);
+      expect(emitted.some((e) => e.type === 'VOLUME' && e.isShouting)).toBe(true);
+    }
+  });
+
   it('Shift with a spell key shouts', () => {
     const first = Object.values(SPELLS)[0];
     expect(first).toBeDefined();

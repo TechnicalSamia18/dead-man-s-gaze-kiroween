@@ -49,7 +49,7 @@ export function degrees(rad: number): string;         // 0.698 → '40°'
 export function metres(m: number): string;            // 2.4 → '2.4 m', 8 → '8 m'
 ```
 
-- **Sections, in order:** Goal → Your eyes → Moving → Your voice → The dead → Keys → Privacy. That is 7 sections of at most ~8 lines each.
+- **Sections, in order:** Goal → Your eyes → Moving → Your voice → The guardians → The dead → Keys → Privacy. That is 8 sections of at most ~8 lines each. "The guardians" was added on 2 Dec 2026 for Samia's gems. It is built from `GEM_BEARERS`, `GEM_COLORS` and `SPAWNS`, and "The dead" from `WANDERERS`. `SILENCED_KINDS` and `UNMOVED_BY_BEGONE` are checked against the state machine.
 - **Spells:** `spellLines(SPELLS)` sorts by `key` and makes one line per spell, using `label.toLowerCase()` for the word, `color` for the colour and `key` for the key. The effect text is `SPELL_GUIDE_TEXT[id]?.(numbers) ?? spell.effect`. The curated text is written from `stateMachine.ts` and uses `BEGONE_PUSH`, `IGNITE_RADIUS`, `IGNITE_STUN_MS`, `LANTERN_IGNITE_COST`, `FEAR_SILENCE_REDUCTION`, `SILENCE_DURATION_MS` and `SPELLS.reveal.durationMs`.
 - **Keys:** `GUIDE_KEYS` lists `{ code, label, action }`. The codes are the `KeyboardEvent.code` values `Space`, `KeyC`, `Enter`, `Digit1…DigitN` (one per spell, N = number of spells), `ShiftLeft` (labelled Shift), `ArrowUp/Down/Left/Right`, `KeyA`, `KeyD`, `KeyH` and `Escape`. The Keys section is rendered from it.
 - **Zones:** the six zones come from `ZONES.map(z => z.name)`.
