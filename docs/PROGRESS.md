@@ -227,4 +227,11 @@ Samia's story for the night, built in the World lane only:
     1–5 speak a spell · Shift shout" (was "A / D look", no movement keys)
   - For Samia: the zone name ("The Old Rows") is visible top-left on the title screen; the
     `zone-arrive` animation's opacity seems to override `#hud.hud-hidden`. Not changed.
-- Total: 282 tests passing (`npm test`, both lanes), `npm run typecheck` clean
+- [✓] How-to-play guide updated for Samia's gems (Dec 2): the Goal says the altar is sealed
+  until you carry `GEMS_TO_OPEN_ALTAR` gemstones; a new "The guardians" section lists each
+  gem bearer (`GEM_BEARERS`) in its gem colour (`GEM_COLORS`), where it waits, whether it kills,
+  and how to win its stone (ignite, then rest; the Brute takes `BRUTE_WOUNDS`). Boss lines now
+  match the no-blink fight and the REST finish; Keys covers Shift = run. Tests check all of it
+  against the code. Still stale in the guide (follow-up): running/stamina in Moving, wanderers
+  that appear out of nowhere (The dead / Moving), Pocong and BEGONE in the voice section
+- Total: 337 tests passing (`npm test`, both lanes), `npm run typecheck` clean

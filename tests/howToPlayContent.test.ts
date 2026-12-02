@@ -35,8 +35,11 @@ import {
   IGNITE_STUN_MS,
   SILENCE_DURATION_MS,
 } from '../src/game/stateMachine';
-import { BOSS_HOLD_MS } from '../src/game/bossFight';
-import { ZONES } from '../src/game/world';
+import { BOSS_BIND_MS, BOSS_HOLD_MS } from '../src/game/bossFight';
+import { GEMS_TO_OPEN_ALTAR, SPAWNS, ZONES, zoneAt } from '../src/game/world';
+import { GEM_BEARERS, GEM_COLORS } from '../src/game/gems';
+import { BRUTE_WOUNDS, isKiller } from '../src/game/ghoulAI';
+import { GUARDIAN_NAMES } from '../src/ui/howToPlayContent';
 
 const guide = buildGuide();
 
@@ -63,6 +66,7 @@ describe('guide structure', () => {
       'eyes',
       'moving',
       'voice',
+      'guardians',
       'dead',
       'keys',
       'privacy',
@@ -219,6 +223,50 @@ describe('rules from the code', () => {
     for (const id of Object.keys(SPELLS) as SpellId[]) {
       expect(allText.toLowerCase()).toContain(SPELLS[id].label.toLowerCase());
     }
+  });
+});
+
+describe('gemstones and the guardians', () => {
+  it('the Goal states the gem count from the code, and that the altar is sealed', () => {
+    const text = sectionText('goal');
+    expect(text).toContain(`${GEMS_TO_OPEN_ALTAR} gemstones`);
+    expect(text).toContain(`${GEM_BEARERS.length} guardians`);
+    expect(text).toMatch(/sealed/);
+  });
+
+  it('the guardians section also states the gem count from the code', () => {
+    expect(sectionText('guardians')).toContain(`You need ${GEMS_TO_OPEN_ALTAR}`);
+  });
+
+  it('lists every gem bearer once, in order, in its gem colour, with where it waits', () => {
+    const lines = section('guardians').lines.filter((l) => l.lead !== undefined);
+    expect(lines).toHaveLength(GEM_BEARERS.length);
+    GEM_BEARERS.forEach((kind, i) => {
+      const line = lines[i];
+      expect(line?.lead?.text).toBe(GUARDIAN_NAMES[kind]);
+      expect(line?.lead?.color).toBe(GEM_COLORS[kind]);
+      const spawn = SPAWNS.find((s) => s.kind === kind);
+      expect(spawn).toBeDefined();
+      // A guardian placed between zones (the Brute, on the last stretch) reads "On the way".
+      const zone = ZONES.find((z) => spawn !== undefined && z.id === zoneAt(spawn.at));
+      expect(line?.text.startsWith(`${zone?.name ?? 'On the way'}.`)).toBe(true);
+      expect(line?.text).toContain(isKiller(kind) ? 'Kills.' : 'Cannot kill.');
+    });
+  });
+
+  it('says how a gem is won, from the spells that do it', () => {
+    const text = sectionText('guardians');
+    expect(text).toContain(SPELLS.ignite.label.toLowerCase());
+    expect(text).toContain(SPELLS.rest.label.toLowerCase());
+    expect(text).toContain(`${BRUTE_WOUNDS} × ${SPELLS.rest.label.toLowerCase()}`);
+  });
+
+  it('describes the boss as the code does: no blinking, dawn binds it, rest finishes it', () => {
+    const text = sectionText('goal');
+    expect(text).toMatch(/Do not blink/);
+    expect(text).not.toMatch(/lunges/);
+    expect(text).toContain(seconds(BOSS_BIND_MS));
+    expect(text).toContain(`Say ${SPELLS.rest.label.toLowerCase()}`);
   });
 });
 

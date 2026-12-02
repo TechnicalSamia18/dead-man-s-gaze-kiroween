@@ -37,18 +37,23 @@ import {
   SILENCE_DURATION_MS,
   SPELL_RANGE,
 } from '../game/stateMachine';
-import { GAZE_RANGE } from '../game/ghoulAI';
+import { BRUTE_WOUNDS, GAZE_RANGE, isKiller } from '../game/ghoulAI';
 import {
   BOSS_BEGONE_PUSH,
+  BOSS_BIND_MS,
+  BOSS_BLINKS_ALLOWED,
   BOSS_HOLD_MS,
   BOSS_IGNITE_PUSH,
-  BOSS_LUNGE,
   SUMMON_AT,
 } from '../game/bossFight';
 import { WALK_SPEED } from '../game/player';
-import { ALTAR_TRIGGER_RADIUS, ZONES } from '../game/world';
+import { ALTAR_TRIGGER_RADIUS, GEMS_TO_OPEN_ALTAR, SPAWNS, ZONES, zoneAt } from '../game/world';
+import type { CreatureKind } from '../game/world';
+import { GEM_BEARERS, GEM_COLORS } from '../game/gems';
+import { WAIL_FUEL } from '../game/stateMachine';
 
-export type SectionId = 'goal' | 'eyes' | 'moving' | 'voice' | 'dead' | 'keys' | 'privacy';
+export type SectionId =
+  'goal' | 'eyes' | 'moving' | 'voice' | 'guardians' | 'dead' | 'keys' | 'privacy';
 
 /** One line of the guide: an optional lead word (a spell or a creature), keys, and text. */
 export interface GuideLine {
@@ -150,19 +155,23 @@ function goal(): Section {
       { text: 'Walk north through the graveyard to the altar, and live until dawn.' },
       { text: `The way: ${ZONES.map((z) => z.name).join(' → ')}.` },
       {
-        text: `Come within ${metres(ALTAR_TRIGGER_RADIUS)} of the altar and your body is no longer yours. It walks you to the stone.`,
+        text: `The altar is sealed. You need ${GEMS_TO_OPEN_ALTAR} gemstones to enter: ${GEM_BEARERS.length} guardians on the way each carry a different one. Lay each to rest and take its stone.`,
+      },
+      {
+        text: `With all ${GEMS_TO_OPEN_ALTAR}, come within ${metres(ALTAR_TRIGGER_RADIUS)} of the altar and your body is no longer yours. It walks you to the stone.`,
       },
       {
         text: 'Something giant climbs out of the earth. While you hold it in your gaze it cannot move, and the dawn meter fills.',
       },
       {
-        text: `Fill the meter (${seconds(BOSS_HOLD_MS)} of gaze in all) and dawn breaks. You win.`,
+        text: `Do not blink. ${BOSS_BLINKS_ALLOWED === 1 ? 'Your first blink breaks your ward and it is on you' : `It forgives ${BOSS_BLINKS_ALLOWED} blinks`}; the next takes you. Look away and it circles behind you. At ${joinAnd(SUMMON_AT.map(fraction))} of the meter it calls crawlers.`,
       },
       {
-        text: `Look away and it circles behind you. Blink and it lunges ${metres(BOSS_LUNGE)}. At ${joinAnd(SUMMON_AT.map(fraction))} of the meter it calls crawlers behind you.`,
+        text: `Fill the meter (${seconds(BOSS_HOLD_MS)} of gaze in all) and dawn binds it. Say ${word('rest')} within ${seconds(BOSS_BIND_MS)} to lay it in the earth, and you win. Wait, and it tears free.`,
       },
-      { text: 'You lose if anything that kills reaches you, or the thing at the altar does.' },
-      { text: 'On the end screen, double-blink or press Enter to keep the vigil again.' },
+      {
+        text: 'You lose if anything that kills reaches you, or the thing at the altar does. On the end screen, double-blink or press Enter to play again.',
+      },
     ],
   };
 }
@@ -233,6 +242,59 @@ function voice(spells: SpellRecord): Section {
   };
 }
 
+// ── The guardians and their gemstones ─────────────────────────────────────
+
+/** Display names of the gem-bearing guardians. */
+export const GUARDIAN_NAMES: Readonly<Partial<Record<CreatureKind, string>>> = {
+  SHADE: 'Shade',
+  MOURNER: 'Mourner',
+  HOWLER: 'Howler',
+  POCONG: 'Pocong',
+  BRUTE: 'Brute',
+};
+
+/** How each guardian hunts and how to deal with it, written from ghoulAI.ts. */
+const GUARDIAN_TEXT: Readonly<Partial<Record<CreatureKind, string>>> = {
+  SHADE: `Unseen: it drifts toward you whether you watch or not, until ${word('reveal')} shows it. Then your gaze holds it.`,
+  MOURNER: `Keeps her distance; while you look away she hurls her wail (fear, and lantern fuel). ${capital(word('silence'))} stops her voice.`,
+  HOWLER:
+    'Rushes you when you look away, lunges on every blink, and howls to wake everything near it.',
+  POCONG: `Hops: once on every blink, and on while you look away. ${capital(word('begone'))} cannot move it.`,
+  BRUTE: `Your gaze means nothing to it; it never stops walking. It takes ${BRUTE_WOUNDS} × ${word('rest')}.`,
+};
+
+function guardianZone(kind: CreatureKind): string {
+  const spawn = SPAWNS.find((s) => s.kind === kind);
+  const id = spawn === undefined ? null : zoneAt(spawn.at);
+  return ZONES.find((z) => z.id === id)?.name ?? 'On the way';
+}
+
+/** One line per gem-bearing guardian, in the order you meet them, in its gem's colour. */
+export function guardianLines(): readonly GuideLine[] {
+  return GEM_BEARERS.map((kind) => {
+    const color = GEM_COLORS[kind];
+    const name = GUARDIAN_NAMES[kind] ?? capital(kind.toLowerCase());
+    const kills = isKiller(kind) ? 'Kills.' : 'Cannot kill.';
+    return {
+      lead: color === undefined ? { text: name } : { text: name, color },
+      text: `${guardianZone(kind)}. ${kills} ${GUARDIAN_TEXT[kind] ?? 'Carries a gemstone.'}`,
+    };
+  });
+}
+
+function guardians(): Section {
+  return {
+    id: 'guardians',
+    title: 'The guardians',
+    lines: [
+      {
+        text: `${GEM_BEARERS.length} guardians wait on the way, each carrying a different gemstone. Stun one with ${word('ignite')}, then ${word('rest')} it: its stone falls where it lay. Walk over it to take it. You need ${GEMS_TO_OPEN_ALTAR}.`,
+      },
+      ...guardianLines(),
+    ],
+  };
+}
+
 function dead(): Section {
   return {
     id: 'dead',
@@ -268,7 +330,7 @@ function dead(): Section {
       },
       {
         lead: { text: 'Lantern' },
-        text: `${LANTERN_FUEL_MAX} fuel, refilling ${LANTERN_FUEL_REGEN_PER_SECOND} a second. Only ${word('ignite')} burns it (${LANTERN_IGNITE_COST}).`,
+        text: `${LANTERN_FUEL_MAX} fuel, refilling ${LANTERN_FUEL_REGEN_PER_SECOND} a second. ${capital(word('ignite'))} burns ${LANTERN_IGNITE_COST}; a Mourner's wail takes ${WAIL_FUEL}.`,
       },
     ],
   };
@@ -296,9 +358,10 @@ export function guideKeys(spells: SpellRecord = SPELLS): readonly GuideKey[] {
   return [
     { code: 'Space', label: 'Space', action: 'Blink' },
     { code: 'KeyC', label: 'C', action: 'Grave Sight (hold)' },
-    { code: 'Enter', label: 'Enter', action: 'Double blink' },
+    { code: 'Enter', label: 'Enter', action: 'Start; double blink' },
     ...spellKeys,
-    { code: 'ShiftLeft', label: 'Shift', action: 'Shout a spell' },
+    { code: 'ShiftLeft', label: 'Shift', action: 'Run; with a spell key, shout' },
+    { code: 'ShiftRight', label: 'Shift', action: 'Run; with a spell key, shout' },
     { code: 'ArrowUp', label: '↑', action: 'Walk forward' },
     { code: 'ArrowDown', label: '↓', action: 'Walk back' },
     { code: 'ArrowLeft', label: '←', action: 'Step left' },
@@ -331,10 +394,14 @@ function keys(spells: SpellRecord): Section {
       {
         lead: { text: 'Double blink' },
         keys: [label('Enter')],
-        text: 'Play again from the end screen.',
+        text: 'Start from the title; play again from the end screen.',
       },
       { lead: { text: 'Spells' }, keys: digits, text: `Whisper ${words}.` },
-      { lead: { text: 'Shout' }, keys: [label('ShiftLeft')], text: 'Hold it with a spell key.' },
+      {
+        lead: { text: 'Run / shout' },
+        keys: [label('ShiftLeft')],
+        text: 'Hold it while walking forward to run, until your breath runs out. Hold it with a spell key to shout.',
+      },
       {
         lead: { text: 'Walk' },
         keys: ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].map(label),
@@ -360,5 +427,5 @@ function capital(text: string): string {
 
 /** The whole guide, in reading order. */
 export function buildGuide(spells: SpellRecord = SPELLS): readonly Section[] {
-  return [goal(), eyes(), moving(), voice(spells), dead(), keys(spells), privacy()];
+  return [goal(), eyes(), moving(), voice(spells), guardians(), dead(), keys(spells), privacy()];
 }

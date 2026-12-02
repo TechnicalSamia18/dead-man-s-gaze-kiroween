@@ -37,6 +37,8 @@ const CANDIDATES: readonly string[] = [
   'Tab',
   'Backspace',
   'ShiftLeft',
+  'ShiftRight',
+  'NumpadEnter',
 ];
 
 type Win = EventTarget & Record<string, unknown>;
@@ -51,7 +53,7 @@ const record = (e: GameEvent): void => {
 // Imported after the stub exists: both modules touch `window` only inside functions.
 let initKeyboardFallback: () => () => void;
 let initMovementKeys: () => () => void;
-let readIntent: () => { forward: number; strafe: number; turn: number };
+let readIntent: () => { forward: number; strafe: number; turn: number; run?: boolean };
 let cleanups: (() => void)[] = [];
 
 function key(type: 'keydown' | 'keyup', code: string, shiftKey = false): void {
@@ -66,7 +68,8 @@ function key(type: 'keydown' | 'keyup', code: string, shiftKey = false): void {
 
 function intentIsIdle(): boolean {
   const i = readIntent();
-  return i.forward === 0 && i.strafe === 0 && i.turn === 0;
+  // Every field of the intent counts, so a new kind of movement (like running) is caught.
+  return Object.values(i).every((v) => v === 0 || v === false || v === undefined);
 }
 
 /** Press and release `code`; true if it emitted anything or moved the player while held. */

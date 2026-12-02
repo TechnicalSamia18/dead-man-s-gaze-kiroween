@@ -273,3 +273,17 @@ steering, MCP, property-based testing, powers.
   no events; Esc/H/Close close it; the next key or click begins the game.
 - Screenshots: screenshots/2026-12-02-title-howtoplay-hint.png, -howtoplay-1-goal.png to
   -howtoplay-7-privacy.png, -howtoplay-from-title.png
+## 2026-12-02 (gem stones in the guide)
+- Samia asked for the rule "you need 5 gem stones for the altar, one from each of 5
+  creatures". Checked the code first: it exists (`gems.ts`, `GEMS_TO_OPEN_ALTAR` in `world.ts`,
+  the seal in `blockedBySeal`, gems dropped by REST on a guardian and taken by walking over
+  them). The guide takes the count, the bearers, their colours and the Brute's two RESTs from
+  the code, with tests.
+- Her update also changed the boss (no blinking, REST to finish), added running on Shift, new
+  guardians and ambushes. The guide's tests still passed, because they checked numbers and
+  structure, not those rules. The key test had a real gap: it watched walk/step/turn only and
+  never tried ShiftRight, so Shift = run slipped through. It now compares every field of the
+  movement intent and tries ShiftRight and NumpadEnter.
+- A new test found that the Brute's spawn point lies outside every zone; the guide says "On
+  the way" for it.
+- 337 tests (Samia's 332 + 5 new).

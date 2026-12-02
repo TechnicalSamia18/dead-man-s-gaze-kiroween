@@ -29,7 +29,7 @@
   built from the code (`src/ui/howToPlayContent.ts`); keys checked against the real key
   listeners; privacy lines kept identical to the README by a test.
 - Branch `a/vision-input` is up to date with `origin/main` as of 2026-12-02 (fast-forward to
-  `0301d55`), no conflicts. 282 tests passing (both lanes), typecheck clean.
+  `0301d55`), no conflicts. 337 tests passing (both lanes), typecheck clean. Merged Samia's gems/guardians update (`f13297c`, fast-forward).
 
 ## Source of truth
 - Samia rewrote the gameplay docs for the free-roam game on 2026-12-02 (`6e63d01`):
@@ -39,7 +39,7 @@
 
 ## What works
 - `npm run dev` (copies the MediaPipe WASM first), `npm run build`, `npm run typecheck`,
-  `npm test` (282 passing).
+  `npm test` (337 passing).
 - Keyboard fallback drives the game.
 - `/sensors.html` (dev server only): Senses test page with Start, Calibrate, live blink
   score, calibration result, sensor status, last-heard transcript and an event log.
@@ -100,6 +100,13 @@
   the code).
 - The zone name shows top-left on the title screen (the `zone-arrive` animation seems to
   override `#hud.hud-hidden`). Samia's HUD; not changed.
+
+- **How-to-play guide partly stale after Samia's Dec 2 update.** Updated: gems and the sealed
+  altar, the guardians, the boss (no blinking; REST finishes it), Shift = run in Keys, the
+  lantern line. Not yet: running and stamina in Moving; wanderers now appear out of nowhere
+  (`ambush.ts`) instead of sleeping where buried (Moving and The dead); BEGONE can't move the
+  Pocong (voice section); the spec's requirements introduction. The Brute's spawn (8, −186) lies
+  outside every zone, so the guide says "On the way" for it.
 
 ## Exact next task
 Ask Samia to review the flagged World-lane edits from spell-feedback (`src/ui/hud.ts`,
