@@ -171,3 +171,35 @@ steering, MCP, property-based testing, powers.
 - Live test with the worker: calibration got only 13 open samples in the 2 s OPEN_EYES phase
   (minimum 10). Lengthened OPEN_EYES to 3 s; integration tests now run at 50 ms and 120 ms
   sample spacing and calibrate at both.
+
+## 2026-12-02 (spell-feedback spec)
+- Surface: Kiro IDE
+- Feature used: spec-driven development, property-based testing, Playwright MCP
+- What happened: the spec started by reading the existing HUD (`hud.ts`, `hud.css`, `main.ts`)
+  and the speech adapter, and described the current behaviour in the requirements'
+  introduction before proposing changes. That found that the "dev-only"
+  `setTranscriptListener` was a single slot already used by the game, so a second caller
+  would silently replace the first; it became a supported multi-listener `onSpeechHeard`.
+  The spec reused the existing `.hud-heard` element instead of adding a second caption
+  system, and kept Samia's `.hud-caption` and fizzle text unchanged.
+- Review decisions before running tasks: the whisper line tints the heard words instead of
+  showing the spell name (the name appears once, in `.hud-caption`); timings stay in
+  `whisperCaption.ts`; edits to Samia's files shown in full before applying.
+- Caught while working, not by tests:
+  - `#hud > * { transition: opacity 1.2s }` outranks a class rule, so the whisper's own fade
+    would never have applied; fixed with a `#hud > .hud-heard` rule.
+  - A screen-reader requirement (one announcement per utterance) needed its own pure
+    reducer: a spell is usually recognised on an interim result and the final result then
+    arrives marked `alreadyCast`, so the spell must be remembered until the final result.
+  - The Playwright network log showed MediaPipe POSTing telemetry to
+    `odml.pa.googleapis.com` at start-up (unrelated to this feature; noted in HANDOVER).
+- PBT: normalisation is clean, idempotent and keeps the newest words; latest result wins;
+  `alreadyCast` never changes the caption; matched captions have the same text as unmatched
+  ones; fade phase is monotone; the listener set is checked against a model of add/remove/
+  emit sequences. 242 tests in total (57 new).
+- Playwright: timings, tint, glow, hidden-phase fade, `pointer-events: none`, hint list from
+  the config, and the hidden live region checked with synthetic results. The browser's
+  real mic picked up room speech ("silence") through `onSpeechHeard`. The planned live-mic
+  run was skipped (laptop can't run the game reliably); a live check on Samia's machine is
+  listed in HANDOVER.
+- Screenshots: screenshots/2026-12-02-hud-spell-hints.png, -whisper-interim.png, -whisper-matched.png

@@ -16,14 +16,25 @@
     relative to the player's own open baseline (2-peak minimum).
   - Voice: Web Speech with network-error retry, recovery via `startVoice()`, and
     `SPELL_SPOKEN.volume` = peak mic rms over the utterance.
-- Branch `a/vision-input` is merged with `origin/main` as of 2026-12-02 (merge `6219a48`),
-  no conflicts. 185 tests passing (both lanes), typecheck clean.
+  - Spell feedback (spec `.kiro/specs/spell-feedback/`): the HUD's "heard" line is now a
+    lowercase whisper (`…be gone…`), newest result only, fading ~2 s after silence. A
+    recognised spell tints the heard words in the spell's colour; `.hud-caption` still names
+    the spell and shows fizzle reasons. Unmatched finals are dim and quick. A faint list of
+    spell words (from `src/config/spells.ts`) sits bottom-right. A visually hidden
+    `aria-live` region announces each final result once. `onSpeechHeard(listener)` in
+    `voiceController.ts` replaces the dev-only `setTranscriptListener` (multiple listeners).
+- Branch `a/vision-input` is up to date with `origin/main` as of 2026-12-02 (fast-forward to
+  `0301d55`), no conflicts. 242 tests passing (both lanes), typecheck clean.
 
 ## Source of truth
-- `complete_gameplay_loop_mechanics.md` and `actions_event_mappings.md` describe an older design (five wards, a 12 s staring contest, keyboard `HEAD_YAW`, ward sealing with REST). The game is now free-roam with an altar trap and a dawn-meter boss. When they disagree with the code, the code is the source of truth. `docs/PROGRESS.md` (Stage 3b) describes the current design.
+- Samia rewrote the gameplay docs for the free-roam game on 2026-12-02 (`6e63d01`):
+  `complete_gameplay_loop_mechanics.md`, `actions_event_mappings.md`, the README, PRD,
+  brief and the horror-tone / performance steering are current again. Her Nov 28–30
+  planning docs are marked historical. If a doc and the code still disagree, the code wins.
+
 ## What works
 - `npm run dev` (copies the MediaPipe WASM first), `npm run build`, `npm run typecheck`,
-  `npm test` (185 passing).
+  `npm test` (242 passing).
 - Keyboard fallback drives the game.
 - `/sensors.html` (dev server only): Senses test page with Start, Calibrate, live blink
   score, calibration result, sensor status, last-heard transcript and an event log.
@@ -44,11 +55,27 @@
 - `sensors.html` is not part of the production build (dev only).
 - The full game hasn't had a complete live playthrough with webcam and mic since the
   senses were wired into `main.ts`.
+- **Live check of the spell captions needed on Samia's machine** (Abdullah's laptop can't
+  run the game reliably right now). In the game: speak each spell and a nonsense phrase.
+  Expected: the whisper line shows your words lowercase in `……`, tints them in the spell's
+  colour with a glow, `.hud-caption` then names the spell (or a fizzle reason), the
+  nonsense phrase is dim and gone within ~1 s, and the spell list shows bottom-right.
+  Playwright checked the DOM with synthetic results. Incidentally, the Playwright browser's
+  real mic did recognise room speech ("silence") through `onSpeechHeard`, in the game and
+  on `sensors.html` ("balance silence" → silence), so the pipeline is wired end to end.
+- MediaPipe sends a telemetry POST to `https://odml.pa.googleapis.com/v1/log` when the face
+  model starts (seen in Playwright's network log; no video, but it is a request to Google).
+  Not caused by this feature. Check whether it can be disabled before release, and mention
+  it in the README's privacy section.
+- The spell list colour (`rgba(150, 160, 170, 0.4)`) was checked on the bright fog at the
+  gate; readable but faint. Tune on a real screen if needed (`.hud-spells` in `hud.css`).
 
 ## Exact next task
-Next features are specced and built in Kiro. Open Senses items for that: a full live
-playthrough of the game with webcam and mic, the audio engine (waiting for Samia's
-confirmation), and blink-recorder replay tests (low priority).
+Ask Samia to review the flagged World-lane edits from spell-feedback (`src/ui/hud.ts`,
+`src/ui/hud.css`, `src/main.ts`) and run the live caption check above. Then the open Senses
+items: a full live playthrough with webcam and mic, the audio engine (waiting for Samia's
+confirmation), the MediaPipe telemetry question, and blink-recorder replay tests (low
+priority). Next features are specced and built in Kiro.
 
 ## How to run
 ```

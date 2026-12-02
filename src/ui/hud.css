@@ -273,6 +273,9 @@
     opacity: 1;
     animation: none;
   }
+  #hud > .hud-heard {
+    transition-duration: 0.01s;
+  }
 }
 
 /* ── Title over the closed gate ─────────────────────────── */
@@ -487,21 +490,63 @@
   left: 50%;
   transform: translateX(-50%);
   max-width: min(640px, calc(100vw - 32px));
-  font-size: 14px;
+  font-size: 15px;
   font-style: italic;
-  letter-spacing: 0.08em;
-  color: rgba(201, 211, 221, 0.45);
+  text-transform: lowercase;
+  letter-spacing: 0.1em;
+  color: var(--whisper-color, rgba(201, 211, 221, 0.9));
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
   opacity: 0;
-  transition: opacity 0.4s ease;
+  pointer-events: none;
+}
+/* `#hud > *` (below) sets a 1.2 s opacity transition and outranks a class, so the
+   whisper's own fade needs the same specificity to take effect. */
+#hud > .hud-heard {
+  transition: opacity var(--whisper-fade, 600ms) ease;
+}
+/* Visually hidden live region: read by screen readers, takes no space. */
+.hud-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+  pointer-events: none;
 }
 .hud-heard.show {
-  opacity: 1;
+  opacity: var(--whisper-opacity, 0.45);
 }
-.hud-heard.final {
-  color: rgba(201, 211, 221, 0.7);
+.hud-heard.matched {
+  text-shadow: 0 0 14px var(--whisper-color);
+}
+
+/* ── Spell words, carved in stone (bottom-right) ────────── */
+.hud-spells {
+  position: absolute;
+  bottom: 24px;
+  right: 24px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  align-items: flex-end;
+  font-size: 11px;
+  letter-spacing: 0.32em;
+  text-transform: uppercase;
+  color: rgba(150, 160, 170, 0.4);
+  text-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.07),
+    0 -1px 0 rgba(0, 0, 0, 0.8);
+  pointer-events: none;
 }
 
 /* ── Where you are (top-left) ───────────────────────────── */

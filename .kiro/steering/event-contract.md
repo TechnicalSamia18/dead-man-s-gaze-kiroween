@@ -21,6 +21,8 @@ All game input flows through `src/input/events.ts`. Import `eventBus` and use `.
 
 `HEAD_YAW` comes only from the webcam. The keyboard fallback no longer emits it: A/D turn the player's body (`src/ui/movementKeys.ts`), and the webcam head turn is a glance on top of that heading. Keyboard fallback still emits the other seven events.
 
+To read what the microphone heard (every interim and final transcript and how it matched), use `onSpeechHeard(listener)` from `src/input/voice/voiceController.ts`. It returns an unsubscribe function and supports many listeners. It is not part of the event contract and never replaces `SPELL_SPOKEN`.
+
 ## Spell IDs (from `src/config/spells.ts`)
 `begone` | `ignite` | `silence` | `reveal` | `rest`
 
