@@ -67,7 +67,11 @@
   a usage logger that `fetch`es `https://odml.pa.googleapis.com/v1/log` every 60 s, with no
   option to turn it off.
   - Main thread: the CSP `<meta>` in `index.html` and `sensors.html`
-    (`connect-src 'self' blob: data:`) refuses it on the `?visionWorker=0` fallback.
+    (`connect-src 'self' blob: data:`) refuses it on the `?visionWorker=0` fallback
+    (re-verified Dec 2: request refused, 84 HEAD_YAW events in 10 s). A page-wide `fetch`
+    wrapper was considered and rejected: it would sit in front of the three.js loaders and
+    Vite's requests for no extra protection. **Keep the CSP meta**; it is the only guard on
+    this path.
   - Vision worker (default path): the CSP `<meta>` doesn't reach a dedicated worker, so
     `src/input/vision/fetchGuard.ts` wraps the worker's `fetch`. It allows only same-origin,
     `blob:` and `data:` URLs, rejects everything else, and warns once per host.

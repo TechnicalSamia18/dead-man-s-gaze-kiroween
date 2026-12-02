@@ -234,3 +234,9 @@ steering, MCP, property-based testing, powers.
   MCP network log and counting inside the worker were the reliable checks.
 - README: replaced "No video or audio leaves your device" with a Privacy section. The old line
   was wrong about audio, because Web Speech in Chrome/Edge sends speech to the vendor.
+## 2026-12-02 (telemetry on the main-thread fallback)
+- Question: should the fetch guard also wrap the page's `fetch` for the main-thread MediaPipe
+  fallback? Chose not to. The CSP `<meta>` already refuses the request there; re-verified with
+  Playwright (`?visionWorker=0`: CSP violation logged, 84 HEAD_YAW events in 10 s). A page-wide
+  wrapper would sit in front of the three.js loaders and Vite's requests for no extra
+  protection. The README now says which mechanism covers which path.

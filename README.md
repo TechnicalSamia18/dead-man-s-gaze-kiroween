@@ -51,7 +51,7 @@ Press any key at the title to begin. Allow the camera and microphone when asked 
 ### Privacy
 
 - **Camera:** face tracking (MediaPipe) runs entirely in your browser. No video frames leave your device. The MediaPipe runtime and face model are served by the game itself, not a CDN.
-- **No telemetry:** MediaPipe's built-in usage logging (a request to `odml.pa.googleapis.com`) is blocked. The vision Web Worker refuses any request to another origin, and the page's Content Security Policy only allows the game's own origin.
+- **No telemetry:** MediaPipe's built-in usage logging (a request to `odml.pa.googleapis.com`) is blocked on both detection paths. On the default path, face tracking runs in a Web Worker that refuses any request to another origin. If the worker can't start, tracking falls back to the page, where the Content Security Policy refuses connections to any origin but the game's own.
 - **Microphone loudness** (whisper vs. shout) is measured in your browser.
 - **Spoken spells** use the browser's Web Speech API. In Chrome and Edge the browser sends your speech audio to its vendor's speech service (Google or Microsoft) to turn it into text. That is the browser's own feature, not a request from the game. Play with the keyboard (`1`–`5`) if you'd rather not use it.
 
