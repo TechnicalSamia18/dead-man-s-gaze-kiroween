@@ -10,27 +10,21 @@ import { cloneModel, hasModel } from '../render/models';
 import type { CreatureKey } from '../render/models';
 import type { GameState } from '../game/stateMachine';
 import type { GhoulArchetype, GhoulState } from '../game/ghoulAI';
+import { makeGhoul } from '../game/ghoulAI';
 import { getScene } from '../render/graveyardScene';
 
-/** id parity picks the body: odd → golem, even → stalker (see ghoulVisuals). */
-const GHOULS: ReadonlyArray<readonly [string, GhoulArchetype, number]> = [
-  ['line_1', 'WEEPING_STONE', -0.5], // golem
-  ['line_2', 'WEEPING_STONE', -0.17], // stalker
-  ['line_3', 'WHISPER_HOUND', 0.17], // spider-hound
-  ['line_4', 'HOLLOW_DECOY', 0.5], // stalker
+const GHOULS: ReadonlyArray<readonly [GhoulArchetype, number]> = [
+  ['WEEPING_STONE', -4.5], // golem
+  ['CRAWLER', -1.5], // stalker
+  ['WHISPER_HOUND', 1.5], // spider-hound
+  ['WAILING_GHOST', 4.5], // the ghost girl
 ];
-const BACK_ROW: readonly CreatureKey[] = ['ghost', 'warden'];
+const BACK_ROW: readonly CreatureKey[] = ['golem', 'warden'];
 
 export function lineupState(state: GameState): GameState {
-  const ghouls: GhoulState[] = GHOULS.map(([id, archetype, angle]) => ({
-    id,
-    archetype,
-    distance: 5,
-    angleFromPlayer: angle,
-    isSignalBearer: false,
-    stunnedUntil: 0,
-    silenced: false,
-    silencedUntil: 0,
+  const ghouls: GhoulState[] = GHOULS.map(([kind, x]) => ({
+    ...makeGhoul(kind, { x, z: -5 }),
+    awake: true,
   }));
   return { ...state, ghouls, headYaw: 0 };
 }

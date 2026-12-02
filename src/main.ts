@@ -12,9 +12,13 @@ import { initScene, renderFrame } from './render/graveyardScene';
 import { initHud, updateHud, showHeard } from './ui/hud';
 import { setTranscriptListener } from './input/voice/speechAdapter';
 import { initMenus, updateMenus } from './ui/menus';
+import { initMonologue, updateMonologue } from './ui/monologue';
 import { updateStateSounds } from './audio/stateSounds';
-import { spawnWave } from './game/ghoulAI';
 import { enterBoss } from './game/bossFight';
+import { NO_INTENT } from './game/stateMachine';
+import type { GhoulState } from './game/ghoulAI';
+import { ALTAR_STAND } from './game/world';
+import { initMovementKeys, readIntent } from './ui/movementKeys';
 import { posterState, posterCamera, showPosterTitle } from './dev/poster';
 import { updateLineup, lineupState } from './dev/lineup';
 import { initTitleScreen } from './ui/titleScreen';
@@ -43,10 +47,12 @@ function main(): void {
   const cleanupHud = initHud(hudRoot);
   // End screens sit outside #hud: the HUD hides itself when the night ends.
   const cleanupMenus = initMenus(document.body);
+  const cleanupMonologue = initMonologue(document.body);
 
   // ── Senses: webcam (blinks, head turn) and mic (spells, volume) ──
   // The keyboard fallback is always on, so the game plays with or without them.
   const cleanupKeys = initKeyboardFallback();
+  const cleanupMovement = initMovementKeys();
   let cameraLost = false;
   let visionReady: Promise<boolean> | null = null;
   const onSensorLost = (e: GameEvent): void => {
@@ -68,15 +74,10 @@ function main(): void {
   };
 
   // Title over the closed gate; its key press starts the senses and the gate.
-  // Dev only: ?skip (or ?wave=N) jumps straight in; senses start on the first key/click.
+  // Dev only: ?skip, ?altar, ?boss, ?poster, ?lineup jump straight in; senses start on the first key/click.
   const params = new URLSearchParams(location.search);
   const devSkip =
-    import.meta.env.DEV &&
-    (params.has('skip') ||
-      params.has('wave') ||
-      params.has('boss') ||
-      params.has('poster') ||
-      params.has('lineup'));
+    import.meta.env.DEV && ['skip', 'altar', 'boss', 'poster', 'lineup'].some((p) => params.has(p));
   const poster = import.meta.env.DEV && params.has('poster');
   const lineup = import.meta.env.DEV && params.has('lineup');
   if (poster) showPosterTitle();
@@ -91,6 +92,8 @@ function main(): void {
     window.addEventListener('pointerdown', firstGesture, { once: true });
   }
   let calibrationStarted = false;
+  /** Dev photo sets (?poster, ?lineup): creatures held exactly where they were placed. */
+  let frozenCast: readonly GhoulState[] | null = null;
 
   // Game state — single mutable reference, updated atomically
   let state: GameState = initialState();
@@ -119,9 +122,10 @@ function main(): void {
     const delta = Math.min((now - lastNow) / 1000, 0.1); // cap at 100ms
     lastNow = now;
 
-    // Tick continuous time-based state (fear decay, boss timer, fuel regen).
+    // Tick continuous time-based state: walking, creatures, fear, the altar, the boss.
     // Game timestamps (blinks, spells, boss start) are all Date.now()-based.
-    state = tickState(state, delta, Date.now());
+    state = tickState(state, delta, Date.now(), frozenCast === null ? readIntent() : NO_INTENT);
+    if (frozenCast !== null) state = { ...state, ghouls: frozenCast }; // dev photo sets hold still
 
     // Render
     if (poster) posterCamera();
@@ -129,6 +133,7 @@ function main(): void {
     renderFrame(state);
     updateHud(state);
     updateMenus(state);
+    updateMonologue(state);
     updateStateSounds(heard, state);
     heard = state;
 
@@ -144,16 +149,20 @@ function main(): void {
           blinkThreshold: 0.5,
           noiseFloor: 0.25,
         });
-        // Dev only: ?wave=3 starts on a later wave (e.g. to see Whisper-Hounds).
-        const wave = Number(params.get('wave'));
-        if (wave > 0) {
-          state = { ...state, ghouls: spawnWave(wave), wardsSealed: Math.min(wave, 4) };
+        // Dev only: ?altar starts on the last stretch of the way, ?boss at the fight.
+        if (params.has('altar')) state = { ...state, player: { x: 4, z: -188, heading: 0.2 } };
+        // Dev only: ?skip&at=x,z,heading drops you anywhere (e.g. at=-24,-80,-0.8).
+        const spot = params.get('at')?.split(',').map(Number);
+        if (spot !== undefined && spot.length >= 2 && spot.every(Number.isFinite)) {
+          state = { ...state, player: { x: spot[0] ?? 0, z: spot[1] ?? 0, heading: spot[2] ?? 0 } };
         }
-        // Dev only: ?boss starts at the Warden's staring contest.
-        if (params.has('boss')) state = enterBoss({ ...state, wardsSealed: 5 }, Date.now());
-        // Dev only: ?poster stages the key-art shot.
+        if (params.has('boss')) {
+          state = enterBoss({ ...state, player: { ...ALTAR_STAND, heading: 0 } }, Date.now());
+        }
+        // Dev only: ?poster stages the key-art shot, ?lineup the creature check.
         if (poster) state = posterState(state);
         if (lineup) state = lineupState(state);
+        if (poster || lineup) frozenCast = state.ghouls;
       } else {
         // Give the camera a few seconds to come up (it was asked for at the title).
         const ready = visionReady ?? Promise.resolve(false);
@@ -174,8 +183,10 @@ function main(): void {
       cleanupScene();
       cleanupHud();
       cleanupMenus();
+      cleanupMonologue();
       cleanupTitle();
       cleanupKeys();
+      cleanupMovement();
       eventBus.off('BLINK', handleEvent);
       eventBus.off('DOUBLE_BLINK', handleEvent);
       eventBus.off('LONG_CLOSE', handleEvent);

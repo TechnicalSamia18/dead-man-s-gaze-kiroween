@@ -51,7 +51,7 @@ const SPECS: Record<ModelKey, ModelSpec> = {
   warden: { url: `${BASE}gravekeeper.glb`, height: 2.6 },
   chapel: { url: `${BASE}chapel_ruin.glb`, height: 13 },
   entrance: { url: `${BASE}graveyard_entrance.glb`, height: 5 },
-  altar: { url: `${BASE}sacrificial_altar.glb`, height: 1.25 },
+  altar: { url: `${BASE}sacrificial_altar.glb`, height: 1.9 },
   statue: { url: `${BASE}cemetery_statue.glb`, height: 2.9, grime: 0.75 },
   pumpkin: { url: `${BASE}halloween_pumpkin.glb`, height: 0.42 },
   roulette: { url: `${BASE}roulette_kit.glb`, grime: 0.8 },

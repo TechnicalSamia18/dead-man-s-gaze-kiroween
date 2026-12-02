@@ -3,9 +3,13 @@
  * Keeps one scene object per ghoul in GameState. Ghouls never tween — their
  * position is set straight from state, so a blink makes them *jump*.
  *
- *   WEEPING_STONE → gravestone golem or shadow stalker (green eyes, crimson outline in Grave Sight)
- *   HOLLOW_DECOY  → same bodies          (flickering eyes, vanishes in Grave Sight)
- *   WHISPER_HOUND → monster spider       (sickly yellow eyes, always crawling)
+ *   WEEPING_STONE → gravestone golem   (green eyes, crimson outline in Grave Sight)
+ *   HOLLOW_DECOY  → gravestone golem   (flickering eyes, vanishes in Grave Sight)
+ *   CRAWLER       → shadow stalker     (its own red eyes)
+ *   WHISPER_HOUND → monster spider     (sickly yellow eyes, always crawling)
+ *   WAILING_GHOST → the bloodied girl  (her own face)
+ *
+ * Positions are world coordinates; awake creatures turn to face the player.
  *
  * All materials and geometries are shared and created once — the per-frame
  * path only swaps material references and sets numbers.
@@ -17,7 +21,7 @@ import type { GhoulArchetype, GhoulState } from '../game/ghoulAI';
 import { cloneModel, hasModel, loopClips } from './models';
 import { addToOutline, removeFromOutline } from './postprocessing';
 
-type BodyKey = 'golem' | 'stalker' | 'spider';
+type BodyKey = 'golem' | 'stalker' | 'spider' | 'ghost';
 
 // ── Tuning: where the glowing eyes sit on each body (metres) ──────────────
 // Adjust if the eyes float off a model's face.
@@ -31,7 +35,10 @@ const EYES_BY_MODEL: Record<BodyKey, EyeLayout> = {
   golem: { y: 1.95, z: 0.32, spread: 0.12 },
   stalker: { y: 2.12, z: 0.24, spread: 0.08 },
   spider: { y: 0.95, z: 0.55, spread: 0.1 },
+  ghost: { y: 1.9, z: 0.2, spread: 0.08 },
 };
+/** Beyond this, a creature is lost in the fog — skip drawing it. */
+const DRAW_DISTANCE = 55;
 
 interface GhoulVisual {
   readonly root: THREE.Group;
@@ -98,8 +105,9 @@ export function syncGhoulVisuals(state: GameState, t: number, delta: number): vo
   const s = _s;
   s.frame += 1;
   const now = Date.now();
-  const hideAll = state.phase === 'BOSS' || state.phase === 'WIN';
-  const revealing = state.revealUntil > now;
+  const hideAll = state.phase === 'WIN';
+  const px = state.player.x;
+  const pz = state.player.z;
 
   updateSharedMaterials(s, t);
 
@@ -116,22 +124,15 @@ export function syncGhoulVisuals(state: GameState, t: number, delta: number): vo
     v.mixer?.update(gh.stunnedUntil > now ? 0 : delta);
 
     // Position jumps — no lerp, by design.
-    v.root.position.set(
-      Math.sin(gh.angleFromPlayer) * gh.distance,
-      0,
-      -Math.cos(gh.angleFromPlayer) * gh.distance,
-    );
-    v.root.lookAt(0, 0, 0);
-    if (v.headBone !== null && v.root.visible) trackHead(v, v.headBone);
-
+    const far = Math.hypot(gh.x - px, gh.z - pz) > DRAW_DISTANCE;
+    v.root.visible =
+      !hideAll && !far && !(state.graveSightActive && gh.archetype === 'HOLLOW_DECOY');
+    if (!v.root.visible) continue;
+    v.root.position.set(gh.x, 0, gh.z);
+    // Asleep, they stand like statues where they were laid. Awake, they face you.
+    if (gh.awake) v.root.lookAt(px, 0, pz);
+    if (v.headBone !== null) trackHead(v, v.headBone);
     applyLook(s, v, gh, state.graveSightActive, now);
-    v.root.visible = !hideAll && !(state.graveSightActive && gh.archetype === 'HOLLOW_DECOY');
-
-    v.rune.visible = gh.isSignalBearer && (state.graveSightActive || revealing);
-    if (v.rune.visible) {
-      v.rune.rotation.y = t * 1.5;
-      v.rune.position.y = runeHeight(v) + Math.sin(t * 2.4) * 0.06;
-    }
   }
 
   // Remove visuals whose ghoul is gone (banished, sealed, or wave cleared).
@@ -166,11 +167,17 @@ export function disposeGhoulVisuals(): void {
 
 /** Hounds are spiders; stones and decoys alternate golem / stalker by id. */
 function bodyKeyFor(gh: GhoulState): BodyKey {
-  if (gh.archetype === 'WHISPER_HOUND') return 'spider';
-  // Decoys are always golems: their tell is a flicker in the glowing eyes we add.
-  if (gh.archetype === 'HOLLOW_DECOY') return 'golem';
-  const n = parseInt(gh.id.replace(/\D/g, ''), 10);
-  return Number.isNaN(n) || n % 2 !== 0 ? 'golem' : 'stalker';
+  switch (gh.archetype) {
+    case 'WHISPER_HOUND':
+      return 'spider';
+    case 'CRAWLER':
+      return 'stalker';
+    case 'WAILING_GHOST':
+      return 'ghost';
+    case 'WEEPING_STONE':
+    case 'HOLLOW_DECOY': // decoys are golems too: their tell is a flicker in the eyes
+      return 'golem';
+  }
 }
 
 /** Start the body's crawl/idle loop, if the model has one. */
@@ -253,7 +260,7 @@ function eyeLayout(v: GhoulVisual): EyeLayout {
 
 function placeEyes(v: GhoulVisual): void {
   // The stalker model has its own glowing red eyes — ours would float inside it.
-  const ownEyes = v.usingModel && v.bodyKey === 'stalker';
+  const ownEyes = v.usingModel && (v.bodyKey === 'stalker' || v.bodyKey === 'ghost');
   v.eyeL.visible = !ownEyes;
   v.eyeR.visible = !ownEyes;
   const e = eyeLayout(v);

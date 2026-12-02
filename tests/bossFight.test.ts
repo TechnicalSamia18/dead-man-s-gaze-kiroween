@@ -1,131 +1,180 @@
 /**
- * Tests for src/game/bossFight.ts — the Warden's staring contest.
- * Validates: FR-5.1 (boss after 5 wards), FR-5.2 (12 s no-blink countdown),
- * FR-5.3 (first blink breaks the shield, second is defeat, holding wins).
+ * Tests for the altar trap and the giant stalker boss (src/game/bossFight.ts),
+ * driven through the state machine.
  */
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import * as fc from 'fast-check';
-import { enterBoss, bossBlink, tickBoss, bossStage, BOSS_RISE_MS } from '../src/game/bossFight';
-import { initialState } from '../src/game/stateMachine';
+import {
+  enterBoss,
+  bossInGaze,
+  TRAP_MS,
+  BOSS_RISE_MS,
+  BOSS_HOLD_MS,
+  BOSS_START_DISTANCE,
+  BOSS_LUNGE,
+  BOSS_CATCH_DISTANCE,
+  BOSS_IGNITE_PUSH,
+} from '../src/game/bossFight';
+import { initialState, applyEvent, tickState, NO_INTENT } from '../src/game/stateMachine';
 import type { GameState } from '../src/game/stateMachine';
-import { BOSS_STARE_DURATION_MS } from '../src/config/constants';
+import { ALTAR, ALTAR_STAND, ALTAR_TRIGGER_RADIUS, clearColliders } from '../src/game/world';
+import { bearing } from '../src/game/player';
 
-const T0 = 1_000_000;
-const STARE = T0 + BOSS_RISE_MS; // the moment the stare begins
-
-function boss(): GameState {
-  const playing: GameState = { ...initialState(), phase: 'PLAY', wardsSealed: 5 };
-  return enterBoss(playing, T0);
+let now = 5_000_000;
+function advance(ms: number): void {
+  now += ms;
+  vi.setSystemTime(now);
 }
+beforeEach(() => {
+  now = 5_000_000;
+  vi.useFakeTimers();
+  vi.setSystemTime(now);
+  clearColliders();
+});
+afterEach(() => vi.useRealTimers());
 
-describe('enterBoss', () => {
-  it('clears the graveyard and starts the rise', () => {
-    const withGhouls: GameState = {
-      ...initialState(),
-      phase: 'PLAY',
-      graveSightActive: true,
-      ghouls: [
-        {
-          id: 'g1',
-          archetype: 'WEEPING_STONE',
-          distance: 5,
-          angleFromPlayer: 0,
-          isSignalBearer: false,
-          stunnedUntil: 0,
-          silenced: false,
-          silencedUntil: 0,
-        },
-      ],
-    };
-    const s = enterBoss(withGhouls, T0);
+const playing = (extra: Partial<GameState> = {}): GameState => ({
+  ...initialState(),
+  phase: 'PLAY',
+  ...extra,
+});
+
+/** A boss fight just past the rise, the boss straight ahead. */
+function fight(): GameState {
+  const s = enterBoss(playing({ player: { ...ALTAR_STAND, heading: 0 } }), now);
+  advance(BOSS_RISE_MS + 10);
+  return s;
+}
+const lookAway = (s: GameState): GameState => ({
+  ...s,
+  player: { ...s.player, heading: s.bossAngle + Math.PI },
+});
+
+describe('the altar trap', () => {
+  it('stepping near the altar takes your body', () => {
+    const near = { x: ALTAR.x, z: ALTAR.z + ALTAR_TRIGGER_RADIUS - 1, heading: 0 };
+    const s = tickState(playing({ player: near }), 0.016, now);
+    expect(s.phase).toBe('TRAPPED');
+    expect(s.trappedAt).toBe(now);
+  });
+
+  it('your body walks itself to the stone — your keys do nothing — then it rises', () => {
+    const start = { x: ALTAR.x + 6, z: ALTAR.z + 8, heading: 2 };
+    let s = tickState(playing({ player: start }), 0.016, now);
+    expect(s.phase).toBe('TRAPPED');
+    for (let t = 0; t < TRAP_MS; t += 100) {
+      advance(100);
+      s = tickState(s, 0.1, now, { forward: -1, strafe: 1, turn: 1 }); // trying to flee
+    }
+    advance(100);
+    s = tickState(s, 0.1, now);
     expect(s.phase).toBe('BOSS');
-    expect(s.ghouls).toHaveLength(0);
-    expect(s.graveSightActive).toBe(false);
-    expect(s.bossTimerStart).toBe(STARE);
-    expect(s.bossTimerRemaining).toBe(BOSS_STARE_DURATION_MS);
-    expect(s.bossBlinkCount).toBe(0);
-    expect(bossStage(s, T0)).toBe('RISING');
-    expect(bossStage(s, STARE)).toBe('STARE');
+    expect(s.player.x).toBeCloseTo(ALTAR_STAND.x);
+    expect(s.player.z).toBeCloseTo(ALTAR_STAND.z);
   });
 });
 
-describe('bossBlink', () => {
-  it('forgives blinks while the Warden is rising', () => {
-    fc.assert(
-      fc.property(fc.integer({ min: 0, max: BOSS_RISE_MS - 1 }), (dt) => {
-        const s = bossBlink(boss(), T0 + dt);
-        expect(s.bossBlinkCount).toBe(0);
-        expect(s.phase).toBe('BOSS');
-      }),
-    );
-  });
-
-  it('first blink in the stare breaks the shield and he surges — the run continues', () => {
-    const s = bossBlink(boss(), STARE + 500);
-    expect(s.bossBlinkCount).toBe(1);
-    expect(s.bossSurgeAt).toBe(STARE + 500);
+describe('the boss', () => {
+  it('rises straight ahead of you, beyond the altar', () => {
+    const s = enterBoss(playing(), now);
     expect(s.phase).toBe('BOSS');
-    expect(s.isAlive).toBe(true);
+    expect(s.bossDistance).toBe(BOSS_START_DISTANCE);
+    expect(s.bossAngle).toBeCloseTo(bearing(ALTAR_STAND, ALTAR));
+    expect(bossInGaze(s)).toBe(true);
   });
 
-  it('second blink in the stare is defeat by the Warden', () => {
-    const s = bossBlink(bossBlink(boss(), STARE + 500), STARE + 900);
+  it('blinks are forgiven while it rises', () => {
+    const s = enterBoss(playing(), now);
+    const b = applyEvent(s, { type: 'BLINK', durationMs: 150, timestamp: now + 100 });
+    expect(b.bossDistance).toBe(BOSS_START_DISTANCE);
+  });
+
+  it('held in your gaze it cannot move, and dawn comes closer', () => {
+    let s = fight();
+    const d = s.bossDistance;
+    s = tickState(s, 1, now);
+    expect(s.bossDistance).toBe(d);
+    expect(s.bossTimerRemaining).toBeCloseTo(BOSS_HOLD_MS - 1000);
+  });
+
+  it('look away and it circles toward your back and closes in', () => {
+    let s = lookAway(fight());
+    const a = s.bossAngle;
+    s = tickState(s, 1, now);
+    expect(s.bossDistance).toBeLessThan(BOSS_START_DISTANCE);
+    expect(s.bossAngle).not.toBeCloseTo(a);
+    expect(s.bossTimerRemaining).toBe(BOSS_HOLD_MS); // no progress while you look away
+  });
+
+  it('shutting your eyes counts as looking away', () => {
+    let s = applyEvent(fight(), { type: 'LONG_CLOSE', active: true, durationMs: 2000 });
+    s = tickState(s, 1, now);
+    expect(s.bossDistance).toBeLessThan(BOSS_START_DISTANCE);
+  });
+
+  it('every blink, it lunges', () => {
+    const s = applyEvent(fight(), { type: 'BLINK', durationMs: 150, timestamp: now });
+    expect(s.bossDistance).toBeCloseTo(BOSS_START_DISTANCE - BOSS_LUNGE);
+    expect(s.bossSurgeAt).toBe(now);
+  });
+
+  it('if it reaches you, the night is over', () => {
+    let s = fight();
+    for (let i = 0; i < 10 && s.phase === 'BOSS'; i++) {
+      s = applyEvent(s, { type: 'BLINK', durationMs: 150, timestamp: now + i });
+    }
     expect(s.phase).toBe('DEFEAT');
-    expect(s.defeatCause).toBe('WARDEN');
-    expect(s.isAlive).toBe(false);
-    expect(s.endedAt).toBe(STARE + 900);
+    expect(s.defeatCause).toBe('BOSS');
+    expect(s.bossDistance).toBe(BOSS_CATCH_DISTANCE);
   });
 
-  it('the first blink does not reset the timer', () => {
-    let s = tickBoss(boss(), STARE + 5000);
-    const before = s.bossTimerRemaining;
-    s = bossBlink(s, STARE + 5000);
-    s = tickBoss(s, STARE + 5000);
-    expect(s.bossTimerRemaining).toBe(before);
-  });
-});
-
-describe('tickBoss', () => {
-  it('holds the full timer while he rises', () => {
-    const s = tickBoss(boss(), T0 + BOSS_RISE_MS / 2);
-    expect(s.bossTimerRemaining).toBe(BOSS_STARE_DURATION_MS);
-    expect(s.phase).toBe('BOSS');
+  it('IGNITE stuns it and drives it back', () => {
+    let s = applyEvent(fight(), { type: 'BLINK', durationMs: 150, timestamp: now });
+    const d = s.bossDistance;
+    s = applyEvent(s, { type: 'SPELL_SPOKEN', spell: 'ignite', confidence: 1, volume: 0.2 });
+    expect(s.bossDistance).toBeCloseTo(d + BOSS_IGNITE_PUSH);
+    expect(s.bossStunnedUntil).toBeGreaterThan(now);
   });
 
-  it('counts down during the stare and never goes negative', () => {
-    fc.assert(
-      fc.property(fc.integer({ min: 0, max: BOSS_STARE_DURATION_MS * 3 }), (elapsed) => {
-        const s = tickBoss(boss(), STARE + elapsed);
-        expect(s.bossTimerRemaining).toBeGreaterThanOrEqual(0);
-        expect(s.bossTimerRemaining).toBeLessThanOrEqual(BOSS_STARE_DURATION_MS);
-      }),
-    );
+  it('it calls crawlers out of the ground at each third of the dawn meter', () => {
+    let s = fight();
+    for (let t = 0; t < BOSS_HOLD_MS * 0.7; t += 100) {
+      advance(100);
+      s = tickState(s, 0.1, now, NO_INTENT);
+      s = { ...s, ghouls: [] }; // keep crawlers from interfering with the count
+    }
+    expect(s.bossSummons).toBe(2);
   });
 
-  it('holding the stare to zero is a win at dawn', () => {
-    const s = tickBoss(boss(), STARE + BOSS_STARE_DURATION_MS);
-    expect(s.phase).toBe('WIN');
-    expect(s.bossTimerRemaining).toBe(0);
-    expect(s.endedAt).toBe(STARE + BOSS_STARE_DURATION_MS);
-  });
-
-  it('one forgiven slip (first blink) can still win', () => {
-    let s = bossBlink(boss(), STARE + 3000);
-    s = tickBoss(s, STARE + BOSS_STARE_DURATION_MS + 1);
+  it('hold its gaze long enough and dawn breaks', () => {
+    let s = fight();
+    for (let t = 0; t <= BOSS_HOLD_MS + 200 && s.phase === 'BOSS'; t += 100) {
+      advance(100);
+      s = { ...tickState(s, 0.1, now), ghouls: [] };
+    }
     expect(s.phase).toBe('WIN');
   });
 
-  it('any blink sequence during the stare: ≥2 blinks always ends in defeat, <2 never does', () => {
+  it('property: the boss is never closer than its catch distance', () => {
     fc.assert(
       fc.property(
-        fc.array(fc.integer({ min: 0, max: BOSS_STARE_DURATION_MS - 1 }), { maxLength: 6 }),
-        (offsets) => {
-          let s = boss();
-          for (const o of [...offsets].sort((a, b) => a - b)) s = bossBlink(s, STARE + o);
-          expect(s.phase === 'DEFEAT').toBe(offsets.length >= 2);
+        fc.array(fc.constantFrom('blink', 'away', 'look', 'wait'), { maxLength: 40 }),
+        (moves) => {
+          let s = fight();
+          for (const m of moves) {
+            if (s.phase !== 'BOSS') break;
+            advance(250);
+            if (m === 'blink')
+              s = applyEvent(s, { type: 'BLINK', durationMs: 150, timestamp: now });
+            if (m === 'away') s = lookAway(s);
+            if (m === 'look') s = { ...s, player: { ...s.player, heading: s.bossAngle } };
+            s = { ...tickState(s, 0.25, now), ghouls: [] };
+            expect(s.bossDistance).toBeGreaterThanOrEqual(BOSS_CATCH_DISTANCE - 1e-9);
+          }
         },
       ),
+      { numRuns: 80 },
     );
   });
 });

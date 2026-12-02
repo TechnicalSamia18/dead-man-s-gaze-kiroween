@@ -6,6 +6,7 @@
  */
 
 import type { GhoulState } from '../game/ghoulAI';
+import { makeGhoul } from '../game/ghoulAI';
 import type { GameState } from '../game/stateMachine';
 import { getCamera } from '../render/graveyardScene';
 
@@ -21,15 +22,9 @@ const CAST: ReadonlyArray<readonly [GhoulState['archetype'], number, number]> = 
 ];
 
 export function posterState(state: GameState): GameState {
-  const ghouls: GhoulState[] = CAST.map(([archetype, angle, distance], i) => ({
-    id: `poster_${i + 1}`,
-    archetype,
-    distance,
-    angleFromPlayer: angle,
-    isSignalBearer: false,
-    stunnedUntil: 0,
-    silenced: false,
-    silencedUntil: 0,
+  const ghouls: GhoulState[] = CAST.map(([archetype, angle, distance]) => ({
+    ...makeGhoul(archetype, { x: Math.sin(angle) * distance, z: -Math.cos(angle) * distance }),
+    awake: true,
   }));
   return { ...state, ghouls, headYaw: 0 };
 }

@@ -21,7 +21,7 @@ import {
   KernelSize,
 } from 'postprocessing';
 import { vignetteFromFear, grainFromFear } from '../game/fearSystem';
-import { BOSS_STARE_DURATION_MS } from '../config/constants';
+import { BOSS_HOLD_MS } from '../game/bossFight';
 import type { GameState } from '../game/stateMachine';
 
 const THREAT_OUTLINE = 0xf43f5e;
@@ -115,8 +115,7 @@ export function removeFromOutline(root: THREE.Object3D): void {
 export function updatePostProcessing(state: GameState, elapsed: number): void {
   if (_pipeline === null) return;
   const { vignette, noise, bloom, outline, hueSat } = _pipeline;
-  const bossProgress =
-    state.phase === 'BOSS' ? 1 - state.bossTimerRemaining / BOSS_STARE_DURATION_MS : 0;
+  const bossProgress = state.phase === 'BOSS' ? 1 - state.bossTimerRemaining / BOSS_HOLD_MS : 0;
 
   // Vignette driven by fear
   const vig = vignetteFromFear(state.fearLevel);

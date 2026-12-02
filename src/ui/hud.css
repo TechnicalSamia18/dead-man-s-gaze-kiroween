@@ -143,9 +143,9 @@
 /* ── Boss staring-contest ring (centre-top) ─────────────── */
 .hud-boss {
   position: absolute;
-  top: 70px;
-  left: 50%;
-  transform: translateX(-50%);
+  /* Top-left, under the place name: never over the thing you must stare at */
+  top: 52px;
+  left: 24px;
   display: none;
   flex-direction: column;
   align-items: center;
@@ -322,8 +322,13 @@
   color: rgba(217, 220, 207, 0.45);
 }
 @keyframes title-pulse {
-  0%, 100% { opacity: 0.35; }
-  50% { opacity: 1; }
+  0%,
+  100% {
+    opacity: 0.35;
+  }
+  50% {
+    opacity: 1;
+  }
 }
 
 /* HUD stays hidden until you are inside the gate */
@@ -360,8 +365,14 @@
   transition: opacity 1.2s ease;
 }
 @keyframes whisper-in {
-  from { opacity: 0; filter: blur(4px); }
-  to { opacity: 1; filter: blur(0); }
+  from {
+    opacity: 0;
+    filter: blur(4px);
+  }
+  to {
+    opacity: 1;
+    filter: blur(0);
+  }
 }
 
 /* ── End screens (src/ui/menus.ts) ──────────────────────── */
@@ -442,13 +453,26 @@
   animation: eyes-open 1.6s ease 2.2s forwards;
 }
 @keyframes end-in {
-  from { opacity: 0; }
-  to { opacity: 1; }
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
 }
 @keyframes eyes-open {
-  0% { opacity: 0; transform: scaleY(0.1); }
-  60% { opacity: 1; transform: scaleY(0.1); }
-  100% { opacity: 1; transform: scaleY(1); }
+  0% {
+    opacity: 0;
+    transform: scaleY(0.1);
+  }
+  60% {
+    opacity: 1;
+    transform: scaleY(0.1);
+  }
+  100% {
+    opacity: 1;
+    transform: scaleY(1);
+  }
 }
 .hud-caption.fizzle {
   font-size: 17px;
@@ -478,4 +502,60 @@
 }
 .hud-heard.final {
   color: rgba(201, 211, 221, 0.7);
+}
+
+/* ── Where you are (top-left) ───────────────────────────── */
+.hud-zone {
+  position: absolute;
+  top: 20px;
+  left: 24px;
+  font-size: 15px;
+  font-style: italic;
+  letter-spacing: 0.16em;
+  color: rgba(201, 211, 221, 0.55);
+}
+.hud-zone.arrive {
+  animation: zone-arrive 4s ease forwards;
+}
+@keyframes zone-arrive {
+  0% {
+    opacity: 0;
+    letter-spacing: 0.4em;
+    color: #e6e9ee;
+  }
+  25% {
+    opacity: 1;
+    letter-spacing: 0.16em;
+    color: #e6e9ee;
+  }
+  100% {
+    opacity: 1;
+    color: rgba(201, 211, 221, 0.55);
+  }
+}
+
+/* ── The archivist's inner voice ────────────────────────── */
+.monologue {
+  position: fixed;
+  left: 50%;
+  bottom: 120px;
+  transform: translateX(-50%);
+  max-width: min(760px, calc(100vw - 32px));
+  color: #e4ddd0;
+  font-family: 'Georgia', 'Times New Roman', serif;
+  font-size: clamp(16px, 2vw, 21px);
+  font-style: italic;
+  letter-spacing: 0.03em;
+  line-height: 1.4;
+  text-align: center;
+  text-shadow:
+    0 0 10px #000,
+    0 0 22px #000;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.8s ease;
+  z-index: 11;
+}
+.monologue.show {
+  opacity: 1;
 }
