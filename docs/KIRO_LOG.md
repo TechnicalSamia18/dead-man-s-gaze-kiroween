@@ -249,3 +249,27 @@ steering, MCP, property-based testing, powers.
   Confirmed live after the fix.
 - Lesson: the unit test checked the formula, not the meaning. A sign convention belongs in
   the spec and in a test.
+## 2026-12-02 (how-to-play spec)
+- Surface: Kiro IDE, Playwright MCP
+- Feature used: spec-driven development, property-based testing
+- What happened: the spec's requirements open with every rule read from the code (state
+  machine, creatures, boss, fear, world, spells, constants, key listeners), then a table of
+  where Samia's docs and `spells.ts` disagree with the code. The code wins: a shout does not
+  strengthen a spell, and REST no longer "seals a ward". The guide builds every number from
+  imports and writes the three stale spell effects from the code, falling back to `effect` for
+  new spells.
+- Found while reading the code, before building: the title starts the game on any key or
+  click, so H would have started it. The guide takes input in the capture phase on `window`
+  while open.
+- Found in Playwright, not by tests: releasing the guide's listeners on the next tick would let
+  a held H close it and then start the game with key repeats (now ignores repeats and holds
+  input until key-up); a click on the backdrop moved focus out of the dialog (fixed).
+- Tests: the Keys test drives the real `keyboardFallback.ts` and `movementKeys.ts` listeners on
+  a stub `window` and fails if a bound key is missing from the guide (checked by removing
+  `KeyA`, which failed with `missing: ['KeyA']`). The privacy test reads the README through
+  Vite's `?raw` import and requires identical lines. Navigation has fast-check properties.
+  282 tests in total (31 new).
+- Playwright on the real title: H and the hint open the guide with 0 `getUserMedia` calls and
+  no events; Esc/H/Close close it; the next key or click begins the game.
+- Screenshots: screenshots/2026-12-02-title-howtoplay-hint.png, -howtoplay-1-goal.png to
+  -howtoplay-7-privacy.png, -howtoplay-from-title.png

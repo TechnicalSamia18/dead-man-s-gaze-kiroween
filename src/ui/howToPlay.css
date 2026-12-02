@@ -1,0 +1,201 @@
+/* How to play — src/ui/howToPlay.ts. Palette from .kiro/steering/horror-tone.md:
+   deep fog #05070a, lantern #ff9d42, spectral #6ee7b7, Grave Sight #1e1b4b,
+   crimson #f43f5e. Same serif as the HUD; no web fonts. */
+
+.htp {
+  position: fixed;
+  inset: 0;
+  z-index: 20; /* above the title (10) and the end screens (12) */
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(5, 7, 10, 0.92);
+  color: #d9dccf;
+  font-family: 'Georgia', 'Times New Roman', serif;
+  pointer-events: auto;
+  animation: htp-in 0.4s ease;
+}
+
+.htp[hidden] {
+  display: none;
+}
+
+.htp-panel {
+  position: relative;
+  width: min(720px, 100%);
+  max-height: calc(100vh - 32px);
+  overflow-y: auto;
+  padding: 26px 30px 20px;
+  background: radial-gradient(ellipse at 50% 0%, rgba(30, 27, 75, 0.55), rgba(5, 7, 10, 0.96) 70%);
+  border: 1px solid rgba(30, 27, 75, 0.9);
+  box-shadow:
+    0 0 40px rgba(0, 0, 0, 0.9),
+    inset 0 0 60px rgba(0, 0, 0, 0.6);
+}
+
+.htp-title {
+  margin: 0 0 14px;
+  font-size: clamp(22px, 3.4vw, 30px);
+  font-weight: normal;
+  letter-spacing: 0.16em;
+  color: #ff9d42;
+  text-shadow: 0 0 18px rgba(255, 157, 66, 0.35);
+}
+
+.htp-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin-bottom: 16px;
+  border-bottom: 1px solid rgba(217, 220, 207, 0.12);
+}
+
+.htp-tab {
+  padding: 6px 0;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: rgba(217, 220, 207, 0.55);
+  font: inherit;
+  font-size: 14px;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+}
+
+.htp-tab[aria-selected='true'] {
+  color: #e6e9ee;
+  border-bottom-color: #6ee7b7;
+}
+
+.htp-tab:focus-visible,
+.htp-close:focus-visible {
+  outline: 1px solid #6ee7b7;
+  outline-offset: 3px;
+}
+
+.htp-heading {
+  margin: 0 0 10px;
+  font-size: 18px;
+  font-weight: normal;
+  font-style: italic;
+  letter-spacing: 0.06em;
+  color: #6ee7b7;
+}
+
+.htp-lines {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.htp-line {
+  margin: 0 0 9px;
+  font-size: 15px;
+  line-height: 1.45;
+}
+
+.htp-lead {
+  margin-right: 8px;
+  font-weight: normal;
+  letter-spacing: 0.06em;
+  color: #e6e9ee;
+}
+
+.htp-word {
+  letter-spacing: 0.2em;
+  text-shadow: 0 0 10px currentColor;
+}
+
+.htp-keys {
+  margin-right: 8px;
+}
+
+.htp kbd {
+  display: inline-block;
+  min-width: 1.6em;
+  margin-right: 4px;
+  padding: 0 5px;
+  border: 1px solid rgba(217, 220, 207, 0.35);
+  border-radius: 3px;
+  font-family: inherit;
+  font-size: 12px;
+  text-align: center;
+  color: #e6e9ee;
+  background: rgba(5, 7, 10, 0.8);
+}
+
+.htp-text {
+  color: rgba(217, 220, 207, 0.85);
+}
+
+.htp-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 16px;
+  font-size: 12px;
+  color: rgba(217, 220, 207, 0.5);
+}
+
+.htp-close {
+  padding: 5px 14px;
+  border: 1px solid rgba(244, 63, 94, 0.55);
+  background: none;
+  color: #f4a3b1;
+  font: inherit;
+  letter-spacing: 0.12em;
+  cursor: pointer;
+}
+
+/* Visually hidden live region: read by screen readers, takes no space. */
+.htp-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* The hint on the title screen (src/ui/titleScreen.ts). The title itself is
+   pointer-events: none, so the hint opts back in. */
+.title-help {
+  margin-top: 6px;
+  padding: 4px 10px;
+  border: 1px solid rgba(217, 220, 207, 0.25);
+  background: rgba(5, 7, 10, 0.4);
+  color: rgba(217, 220, 207, 0.75);
+  font: inherit;
+  font-size: 13px;
+  letter-spacing: 0.14em;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.title-help kbd {
+  padding: 0 4px;
+  border: 1px solid rgba(217, 220, 207, 0.4);
+  border-radius: 3px;
+  font-family: inherit;
+}
+
+@keyframes htp-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .htp {
+    animation: none;
+  }
+}

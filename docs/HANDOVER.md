@@ -23,8 +23,13 @@
     spell words (from `src/config/spells.ts`) sits bottom-right. A visually hidden
     `aria-live` region announces each final result once. `onSpeechHeard(listener)` in
     `voiceController.ts` replaces the dev-only `setTranscriptListener` (multiple listeners).
+  - Head yaw: positive `HEAD_YAW` = head turned to the player's right (fixed Dec 2, confirmed live).
+- How-to-play guide (spec `.kiro/specs/how-to-play/`): opens from the title with H or the
+  hint button, closes with Esc or H, never starts the game, camera or mic. Seven sections
+  built from the code (`src/ui/howToPlayContent.ts`); keys checked against the real key
+  listeners; privacy lines kept identical to the README by a test.
 - Branch `a/vision-input` is up to date with `origin/main` as of 2026-12-02 (fast-forward to
-  `0301d55`), no conflicts. 250 tests passing (both lanes), typecheck clean.
+  `0301d55`), no conflicts. 282 tests passing (both lanes), typecheck clean.
 
 ## Source of truth
 - Samia rewrote the gameplay docs for the free-roam game on 2026-12-02 (`6e63d01`):
@@ -34,7 +39,7 @@
 
 ## What works
 - `npm run dev` (copies the MediaPipe WASM first), `npm run build`, `npm run typecheck`,
-  `npm test` (250 passing).
+  `npm test` (282 passing).
 - Keyboard fallback drives the game.
 - `/sensors.html` (dev server only): Senses test page with Start, Calibrate, live blink
   score, calibration result, sensor status, last-heard transcript and an event log.
@@ -86,9 +91,21 @@
 - The spell list colour (`rgba(150, 160, 170, 0.4)`) was checked on the bright fog at the
   gate; readable but faint. Tune on a real screen if needed (`.hud-spells` in `hud.css`).
 
+- **Stale spell effect text (for both teammates):** `src/config/spells.ts` `effect` strings
+  predate free roam: REST "Seals an active cursed ward…", IGNITE "Flares the lantern for 4s"
+  (the code stuns for 3 s), BEGONE "Banishes the nearest ghoul" (the code pushes it 8 m and
+  dazes it). The guide writes these three from the code instead. If the strings are updated,
+  `SPELL_GUIDE_TEXT` in `howToPlayContent.ts` can go. Also open with Samia: the README says a
+  shout makes a spell stronger, but the code only adds fear and draws hounds (the guide follows
+  the code).
+- The zone name shows top-left on the title screen (the `zone-arrive` animation seems to
+  override `#hud.hud-hidden`). Samia's HUD; not changed.
+
 ## Exact next task
 Ask Samia to review the flagged World-lane edits from spell-feedback (`src/ui/hud.ts`,
-`src/ui/hud.css`, `src/main.ts`) and run the live caption check above. Then the open Senses
+`src/ui/hud.css`, `src/main.ts`) and how-to-play (`src/ui/titleScreen.ts`), run the live
+caption check above, and decide the spell-effect text and the shouting claim. Open the PR
+from `a/vision-input` (gh here is signed in as `mabdullah-nex`, so it was not created). Then the open Senses
 items: a full live playthrough with webcam and mic, the audio engine (waiting for Samia's
 confirmation), and blink-recorder replay tests (low priority). Next features are specced and built in Kiro.
 

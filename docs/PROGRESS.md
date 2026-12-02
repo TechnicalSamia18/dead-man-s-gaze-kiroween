@@ -187,4 +187,23 @@ Design change agreed with Samia: the player walks the graveyard; the altar is hi
   - Playwright-checked with synthetic results; **live caption check still needed on
     Samia's machine** (see `docs/HANDOVER.md`)
 - [✓] MediaPipe telemetry blocked: CSP `<meta>` (main thread) + `fetchGuard.ts` in the vision worker; README Privacy section
-- Total: 250 tests passing (`npm test`, both lanes), `npm run typecheck` clean
+- [✓] Head-yaw direction fixed (`headYaw.ts`: positive = head turned to the player's right, like the heading); confirmed live
+- [✓] How-to-play guide (spec `.kiro/specs/how-to-play/`, Dec 2)
+  - Opens from the title with H or the "Press H — how to play" button; Esc or H closes it.
+    Opening it never starts the game, the camera, the mic or audio (checked in Playwright:
+    0 `getUserMedia` calls, no events while it is open, the next key after closing begins)
+  - 7 short sections (goal, eyes, moving, voice, the dead, keys, privacy) built from the code
+    (`howToPlayContent.ts`): spells from `spells.ts` with their colours and keys, numbers from
+    `constants.ts` and the exported game tuning, privacy lines kept identical to the README by
+    a test. Spell effects are written from the code, because three `spells.ts` effect strings
+    are out of date (REST "seals a ward", IGNITE "4s", BEGONE "banishes")
+  - Keys found by behaviour: a test drives the real `keyboardFallback.ts` and `movementKeys.ts`
+    listeners and fails if any bound key is missing from the guide
+  - Dialog with tabs, focus trap, live "Section n of 7" announcements, horror palette
+  - ⚠ **For Samia: flagged edit to `src/ui/titleScreen.ts`** (hint button, H opens the guide,
+    `begin` takes the event, guide removed on start). The title's key line now reads
+    "↑ ↓ walk · ← → step · A / D turn · Space blink · hold C Grave Sight · Enter double blink ·
+    1–5 speak a spell · Shift shout" (was "A / D look", no movement keys)
+  - For Samia: the zone name ("The Old Rows") is visible top-left on the title screen; the
+    `zone-arrive` animation's opacity seems to override `#hud.hud-hidden`. Not changed.
+- Total: 282 tests passing (`npm test`, both lanes), `npm run typecheck` clean
