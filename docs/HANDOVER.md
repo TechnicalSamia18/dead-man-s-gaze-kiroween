@@ -1,42 +1,52 @@
 # Handover
 
 ## Last updated
-2026-12-01, Abdullah
+2026-12-02, Abdullah
 
 ## Current state
-- World lane: see Samia's sections of `docs/PROGRESS.md`.
-- Senses lane: vision and voice are built and live-tested on `sensors.html` with a
-  real webcam and mic. Blink, double blink, long close, head yaw and spells
-  ("begone", "ignite", "silence") all work, and calibration adapts to the player
-  (live run: blinkThreshold 0.249 from 45 open samples and 3 peaks; blinks fire
-  reliably afterwards with no false triggers). SPELL_SPOKEN.volume is now the peak
-  mic rms over the utterance. 142 tests passing.
+- World lane (Samia): free-roam graveyard with player movement, a hidden altar, the
+  giant stalker boss, title/HUD/win-defeat screens, and the senses wired into
+  `src/main.ts` with the real calibration screen. See her sections of `docs/PROGRESS.md`.
+- Senses lane (Abdullah): vision and voice are built and live-tested on `sensors.html`
+  with a real webcam and mic. Blink, double blink, long close, head yaw and spells
+  ("begone", "ignite", "silence") all work; calibration adapts to the player.
+  - Vision: face detection runs in a Web Worker (CPU delegate) with automatic
+    fallback to the main thread; MediaPipe's WASM is bundled locally (no CDN).
+  - Calibration: 3 s open-eyes phase, then 3 s of blinks; closures are detected
+    relative to the player's own open baseline (2-peak minimum).
+  - Voice: Web Speech with network-error retry, recovery via `startVoice()`, and
+    `SPELL_SPOKEN.volume` = peak mic rms over the utterance.
+- Branch `a/vision-input` is merged with `origin/main` as of 2026-12-02 (merge `6219a48`),
+  no conflicts. 185 tests passing (both lanes), typecheck clean.
 
 ## What works
-- `npm run dev`, `npm run typecheck`, `npm test` (142 passing)
+- `npm run dev` (copies the MediaPipe WASM first), `npm run build`, `npm run typecheck`,
+  `npm test` (185 passing).
 - Keyboard fallback drives the game.
-- `sensors.html`: standalone Senses test page (Start, Calibrate, live blink score,
-  calibration result, sensor status, last-heard transcript, event log).
+- `/sensors.html` (dev server only): Senses test page with Start, Calibrate, live blink
+  score, calibration result, sensor status, last-heard transcript and an event log.
+- Dev switches: `?visionWorker=0` forces main-thread detection; `?visionDelegate=GPU`
+  runs the worker on the GPU delegate (slower on the integrated GPU).
 
 ## What's broken or risky
-- Kiro credits are still at the free 50.
-- The repo is heavy: the `stuff/` folder is ~600 MB, and the models in
-  `public/assets` are 47-50 MB.
-- `public/assets/CREDITS.md` is empty and asset licences are unverified.
-- `src/main.ts` still fakes `CALIBRATION_DONE` (line 60); the calibration screen needs
-  to call `startCalibration()` and show prompts from `getCalibrationPhase()`.
-- `SHOUT_RMS_THRESHOLD` is still 0.6, but a loud live shout peaked at rms ~0.46, so
-  shouting never registers. Needs changing to 0.3 (Samia, `src/config/constants.ts`).
-- Audio engine: waiting for Samia's confirmation.
-- Performance: was ~11 FPS on the laptop's Intel GPU, CPU-bound. Vision detection now runs in a
-  Web Worker (~+35% FPS, ~16 FPS). See `docs/PERFORMANCE_AUDIT.md`; shadows, instancing, lights
-  and textures are World-lane items for Samia.
+- Kiro credits were at the free 50; check before starting the next spec.
+- Performance: measured ~11 FPS on the laptop's Intel GPU before fixes. The vision worker
+  brought it to ~16 FPS, and Samia has since reduced shadow casters and point lights; the
+  combined result hasn't been re-measured. Remaining World-lane items (instancing,
+  texture compression) are in `docs/PERFORMANCE_AUDIT.md`.
+- Blink detection with the worker samples ~8 times/s, so blinks shorter than ~120 ms can be
+  missed (normal blinks are ~100–400 ms). Faster detection would need a lighter model or
+  the GPU delegate on a machine with a discrete GPU.
+- Web Speech (Chrome/Edge) sends audio to Google's servers; only vision and loudness run
+  on-device. The README must say this before release.
+- `sensors.html` is not part of the production build (dev only).
+- The full game hasn't had a complete live playthrough with webcam and mic since the
+  senses were wired into `main.ts`.
 
 ## Exact next task
-Get the follow-up PR ("Senses lane: fixes from live testing", a/vision-input into
-main) merged, then live-check SPELL_SPOKEN.volume on `sensors.html` (a spoken spell
-should report roughly the rms you see in VOLUME while speaking, not ~0). Then the
-audio engine. Replay tests from the blink recorder are low priority.
+Next features are specced and built in Kiro. Open Senses items for that: a full live
+playthrough of the game with webcam and mic, the audio engine (waiting for Samia's
+confirmation), and blink-recorder replay tests (low priority).
 
 ## How to run
 ```
