@@ -1,4 +1,4 @@
-﻿# Vision Input — Tasks
+# Vision Input — Tasks
 
 **Lane:** Senses only. Do not edit `src/game/`, `src/render/`, `src/audio/`, or `src/ui/`.
 **Read-only contracts:** `src/input/events.ts`, `src/config/spells.ts`, `src/config/constants.ts`.
@@ -239,7 +239,9 @@
 
 ---
 
-- [ ] 6. Wire `startVision()` into `src/main.ts` ⚠️ SHARED FILE
+- [x] 6. Wire `startVision()` into `src/main.ts` ⚠️ SHARED FILE
+
+  > **Done by Samia (World lane), differently from the two lines prescribed below.** She wired `startVision()` through `startSenses()` in `main.ts` (called from the title screen's first key press, so the camera and mic start inside a user gesture) and the calibration screen (`src/ui/calibrationScreen.ts`), which runs the real `startCalibration()`. The instructions below are kept as the original plan.
 
   > **`src/main.ts` is shared with Person B (World). Coordinate before merging.**
 

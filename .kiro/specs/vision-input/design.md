@@ -18,8 +18,14 @@ src/input/vision/
 src/input/calibration/
   calibration.ts        Orchestrates the ~6 s calibration routine
 
-src/main.ts             ← shared file, touched in Task 6 only
+src/main.ts             ← shared file; the World lane wires the senses (Task 6)
+
+scripts/copy-mediapipe-wasm.mjs   Copies MediaPipe's WASM into public/mediapipe/wasm (npm run copy-wasm,
+                                  run by predev/prebuild; output is gitignored)
 ```
+
+MediaPipe's WASM runtime is served locally from `/mediapipe/wasm`
+(`FilesetResolver.forVisionTasks('/mediapipe/wasm')`). Nothing loads from a CDN.
 
 ---
 
@@ -84,6 +90,7 @@ Clamped to `[HEAD_YAW_MIN_RAD, HEAD_YAW_MAX_RAD]` before emitting.
 
 ```
 Phase 1 (0–3 s):   "Keep your eyes open and look at the screen"
+  (3 s, not 2 s: the worker delivers ~8 detections/s, and at least 10 open samples are needed)
   → collect open-eye scores, compute mean (openMean) and stddev
 
 Phase 2 (3–6 s):   "Blink naturally a few times"
@@ -108,7 +115,7 @@ Default fallback (insufficient data): `closeThreshold = DEFAULT_CLOSE_THRESHOLD`
 
 ```
 main thread (visionAdapter.ts)                         worker (visionWorker.ts)
-  rAF loop, ≥ DETECTION_INTERVAL_MS apart
+  rAF loop, ≥ DETECTION_INTERVAL_MS (50 ms, ≤ 20 Hz) apart
   worker busy? → skip this cycle (never queue)
   createImageBitmap(video) ──transfer──────────────►  detectForVideo(bitmap, t)   ~80 ms on CPU
                                                        averageBlinkScore(blendshapes)
@@ -130,11 +137,19 @@ which it refuses for files in `/public`. `?visionWorker=0` forces the
 main-thread path, and `?visionDelegate=GPU` switches the worker's delegate
 (dev/measurement switches).
 
+In practice the worker round trip (~110 ms) sets the pace, giving about 8
+detections per second at steady spacing, independent of the render frame rate.
+Any closure at least as long as that spacing is always detected, so blinks
+shorter than ~120 ms can be missed.
+
 The worker uses the CPU delegate by default: on the target laptop's integrated
 GPU the GPU delegate queued behind the game's rendering (~140 ms per detection
 in the worker vs ~78 ms on CPU).
 
 ### Main-thread fallback
+
+Used only when the worker fails. The same ≥ `DETECTION_INTERVAL_MS` (50 ms)
+spacing applies, and detection runs at most once per rendered frame.
 
 ```
 visionAdapter.ts:

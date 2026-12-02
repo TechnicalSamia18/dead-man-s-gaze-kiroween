@@ -1,4 +1,4 @@
-﻿/**
+/**
  * MediaPipe vision adapter — owns the camera stream, the face detector and all
  * eventBus.emit() calls for vision events.
  *

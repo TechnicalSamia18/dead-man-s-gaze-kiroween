@@ -19,6 +19,8 @@ All game input flows through `src/input/events.ts`. Import `eventBus` and use `.
 | `CALIBRATION_DONE` | `{ blinkThreshold: number; noiseFloor: number }` |
 | `SENSOR_LOST` | `{ sensor: 'camera' \| 'mic'; reason: string }` |
 
+`HEAD_YAW` comes only from the webcam. The keyboard fallback no longer emits it: A/D turn the player's body (`src/ui/movementKeys.ts`), and the webcam head turn is a glance on top of that heading. Keyboard fallback still emits the other seven events.
+
 ## Spell IDs (from `src/config/spells.ts`)
 `begone` | `ignite` | `silence` | `reveal` | `rest`
 

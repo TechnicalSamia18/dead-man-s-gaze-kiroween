@@ -128,7 +128,7 @@ Design change agreed with Samia: the player walks the graveyard; the altar is hi
 - [✓] MediaPipe adapter (`src/input/vision/visionAdapter.ts`) — Task 3 complete
   - Loads FaceLandmarker from `/models/face_landmarker.task`, GPU delegate + CPU fallback
   - Opens getUserMedia stream, hidden video element
-  - Detection loop ≤30 Hz via setTimeout+rAF yield pattern
+  - Detection loop ≤20 Hz (`DETECTION_INTERVAL_MS` = 50 ms; ~8/s in the worker) via setTimeout+rAF yield pattern
   - Blink score = avg(eyeBlinkLeft, eyeBlinkRight) → blinkReducer → eventBus
   - Head yaw pipeline: extractYaw → smoothYaw → clamp → HEAD_YAW event
   - No-face timeout: SENSOR_LOST after 3 s continuous absence, resets on return

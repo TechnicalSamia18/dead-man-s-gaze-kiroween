@@ -19,6 +19,8 @@
 - Branch `a/vision-input` is merged with `origin/main` as of 2026-12-02 (merge `6219a48`),
   no conflicts. 185 tests passing (both lanes), typecheck clean.
 
+## Source of truth
+- `complete_gameplay_loop_mechanics.md` and `actions_event_mappings.md` describe an older design (five wards, a 12 s staring contest, keyboard `HEAD_YAW`, ward sealing with REST). The game is now free-roam with an altar trap and a dawn-meter boss. When they disagree with the code, the code is the source of truth. `docs/PROGRESS.md` (Stage 3b) describes the current design.
 ## What works
 - `npm run dev` (copies the MediaPipe WASM first), `npm run build`, `npm run typecheck`,
   `npm test` (185 passing).

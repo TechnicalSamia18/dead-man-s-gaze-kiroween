@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Spell Matcher — src/input/voice/spellMatcher.ts
  *
  * Pure function: accepts a raw transcript string and returns the best-matching

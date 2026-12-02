@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Calibration orchestrator — runs a ~6 s measurement routine and emits CALIBRATION_DONE.
  *
  * Phases:
