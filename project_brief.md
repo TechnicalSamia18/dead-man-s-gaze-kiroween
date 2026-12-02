@@ -37,7 +37,7 @@ Pulled through the gate of a graveyard at midnight, the player walks deep into i
 * **Done:**
   * The free-roam game is playable end to end.
   * Webcam and mic are integrated.
-  * 169 tests pass.
+  * 185 tests pass.
 * **Next:**
   * More monsters, including a ranged attacker.
   * Run.

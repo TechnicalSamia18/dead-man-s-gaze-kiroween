@@ -77,7 +77,7 @@ There is no backend.
 ## 4. Non-functional requirements
 * **NFR-1 Performance:** 60 FPS target on mid-range laptops. Vision runs at 20 Hz and never blocks rendering. Chunk culling, a 6-light pool and opt-in shadows are used.
 * **NFR-2 Privacy:** no backend. The face model is bundled in `public/models/`. No media leaves the device. Spoken spells use the browser's Web Speech API.
-* **NFR-3 Quality:** strict TypeScript and Prettier. Vitest + fast-check cover the sensors, the rules, free roam and the boss (169 tests).
+* **NFR-3 Quality:** strict TypeScript and Prettier. Vitest + fast-check cover the sensors, the rules, free roam and the boss (185 tests).
 * **NFR-4 Licences:** MIT for the code. Every model is credited in `public/assets/CREDITS.md` with its licence.
 
 ---
