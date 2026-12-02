@@ -63,10 +63,24 @@
   Playwright checked the DOM with synthetic results. Incidentally, the Playwright browser's
   real mic did recognise room speech ("silence") through `onSpeechHeard`, in the game and
   on `sensors.html` ("balance silence" → silence), so the pipeline is wired end to end.
-- MediaPipe sends a telemetry POST to `https://odml.pa.googleapis.com/v1/log` when the face
-  model starts (seen in Playwright's network log; no video, but it is a request to Google).
-  Not caused by this feature. Check whether it can be disabled before release, and mention
-  it in the README's privacy section.
+- **MediaPipe telemetry is still sent from the vision worker.** `@mediapipe/tasks-vision`
+  1.2.3 always creates a usage logger that `fetch`es `https://odml.pa.googleapis.com/v1/log`
+  (protobuf, Google API key, every 60 s; no option to turn it off; no video in it).
+  - `index.html` and `sensors.html` now have a CSP `<meta>` (`connect-src 'self' blob: data:`).
+    It blocks the logger **on the main-thread fallback** (`?visionWorker=0`: request refused,
+    detections continue) and hardens the page. Verified in dev and in the production build:
+    all 17 GLBs, styles, `?poster` Google Fonts and speech recognition still work, no CSP
+    violations.
+  - It does **not** reach the worker: a dedicated worker loaded from a URL takes its CSP from
+    its own HTTP response headers, not the page's `<meta>`. The default worker path still
+    POSTs (seen in dev and in `vite preview`).
+  - Options to close it (not done, needs a decision): (1) in `visionWorker.ts`, wrap
+    `self.fetch` before MediaPipe starts so cross-origin requests reject (Senses lane, works on
+    any host; MediaPipe's logger stops after the first failure); (2) a CSP response header for
+    the worker script (needs the hosting config, plus `'unsafe-eval'` or a rewrite of the
+    `new Function` import hook in `visionWorker.ts`); (3) start the worker from a `blob:` URL
+    so it inherits the page CSP (awkward with Vite's worker bundling).
+  - The README's privacy section must mention this until it is fixed.
 - The spell list colour (`rgba(150, 160, 170, 0.4)`) was checked on the bright fog at the
   gate; readable but faint. Tune on a real screen if needed (`.hud-spells` in `hud.css`).
 
@@ -74,8 +88,8 @@
 Ask Samia to review the flagged World-lane edits from spell-feedback (`src/ui/hud.ts`,
 `src/ui/hud.css`, `src/main.ts`) and run the live caption check above. Then the open Senses
 items: a full live playthrough with webcam and mic, the audio engine (waiting for Samia's
-confirmation), the MediaPipe telemetry question, and blink-recorder replay tests (low
-priority). Next features are specced and built in Kiro.
+confirmation), blocking MediaPipe telemetry in the vision worker (options above), and
+blink-recorder replay tests (low priority). Next features are specced and built in Kiro.
 
 ## How to run
 ```

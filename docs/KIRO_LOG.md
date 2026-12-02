@@ -203,3 +203,18 @@ steering, MCP, property-based testing, powers.
   run was skipped (laptop can't run the game reliably); a live check on Samia's machine is
   listed in HANDOVER.
 - Screenshots: screenshots/2026-12-02-hud-spell-hints.png, -whisper-interim.png, -whisper-matched.png
+## 2026-12-02 (MediaPipe telemetry and CSP)
+- Surface: Kiro IDE, Playwright MCP
+- Found earlier in Playwright's network log: MediaPipe POSTs to `odml.pa.googleapis.com/v1/log`.
+  Reading `@mediapipe/tasks-vision` 1.2.3 showed an unconditional usage logger (`fetch`, Google
+  API key, flushed every 60 s) with no option to disable it.
+- Added a CSP `<meta>` to `index.html` and `sensors.html` (`connect-src 'self' blob: data:`,
+  `script-src 'self' 'wasm-unsafe-eval'`, `worker-src 'self'`, Google Fonts only for the
+  `?poster` styles). Verified with Playwright in dev and in the production build: the page
+  can't reach Google, all GLBs/styles/fonts load, speech still produces SPELL_SPOKEN (Web Speech
+  runs in the browser, outside page CSP), and the main-thread MediaPipe fallback has its
+  telemetry refused while detections continue.
+- Lesson: the meta CSP does not cover the vision Web Worker. A dedicated worker loaded from a
+  URL gets its policy from its own response headers, so the default worker path still sends
+  the telemetry. Verified by request logging, not assumed; the commit says so. Fix options are
+  in HANDOVER (fetch guard in the worker recommended).

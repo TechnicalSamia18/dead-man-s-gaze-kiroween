@@ -7,3 +7,5 @@ dist/
 
 # Raw source art (Blender/FBX/Unity/unoptimized GLB). Kept locally; optimized copies live in public/assets/
 stuff/
+# Playwright MCP logs and snapshots
+.playwright-mcp/
