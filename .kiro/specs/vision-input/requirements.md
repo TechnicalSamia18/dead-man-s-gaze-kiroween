@@ -47,6 +47,8 @@
 **While** vision is running and a face is detected,
 **the system shall** compute the blink score as the arithmetic mean of the `eyeBlinkLeft` and `eyeBlinkRight` blendshape scores returned by FaceLandmarker each detection cycle, then pass that score and the frame timestamp (milliseconds) to the blink reducer.
 
+**The system shall** run FaceLandmarker in a Web Worker by default, so detection does not block rendering. Each detection cycle the main thread transfers the current video frame (`createImageBitmap`) to the worker, and the worker returns only whether a face was found, the averaged blink score (computed with the shared pure `averageBlinkScore` in `blinkScore.ts`) and the transformation matrix. **While** the worker is still processing a frame, the system shall skip the cycle rather than queue frames. The blink reducer, calibration, head yaw and all `eventBus` emits shall stay on the main thread, unchanged. **If** the worker cannot start (creation fails, init error, or no `ready` within 30 s) or crashes later, **the system shall** fall back automatically to main-thread detection, so vision keeps working.
+
 ---
 
 ## REQ-04 — Blink Detector (Pure Reducer)
@@ -125,7 +127,7 @@ Absences shorter than 3 seconds (glancing away, briefly covering the face) are n
 ## REQ-10 — Calibration
 
 **When** `startCalibration()` is called,
-**the system shall** run a ~5-second calibration routine that collects blink scores while guiding the user to look normally (open phase) and then blink deliberately (closed phase).
+**the system shall** run a ~6-second calibration routine (open phase 3 s, so the vision worker's ~8 detections/s still yields well over the 10-sample minimum; closed phase 3 s) that collects blink scores while guiding the user to look normally (open phase) and then blink deliberately (closed phase).
 
 **When** calibration completes,
 **the system shall** derive `blinkThreshold` (the close threshold, midpoint between mean open and mean closed scores) and `noiseFloor` (the mean open-eye score) from the collected samples, then emit `CalibrationDoneEvent { type: 'CALIBRATION_DONE', blinkThreshold, noiseFloor }` on `eventBus` with the two values.

@@ -10,10 +10,10 @@
   ("begone", "ignite", "silence") all work, and calibration adapts to the player
   (live run: blinkThreshold 0.249 from 45 open samples and 3 peaks; blinks fire
   reliably afterwards with no false triggers). SPELL_SPOKEN.volume is now the peak
-  mic rms over the utterance. 126 tests passing.
+  mic rms over the utterance. 142 tests passing.
 
 ## What works
-- `npm run dev`, `npm run typecheck`, `npm test` (126 passing)
+- `npm run dev`, `npm run typecheck`, `npm test` (142 passing)
 - Keyboard fallback drives the game.
 - `sensors.html`: standalone Senses test page (Start, Calibrate, live blink score,
   calibration result, sensor status, last-heard transcript, event log).
@@ -28,9 +28,9 @@
 - `SHOUT_RMS_THRESHOLD` is still 0.6, but a loud live shout peaked at rms ~0.46, so
   shouting never registers. Needs changing to 0.3 (Samia, `src/config/constants.ts`).
 - Audio engine: waiting for Samia's confirmation.
-- Performance: ~11 FPS on the laptop's Intel GPU, CPU-bound. See `docs/PERFORMANCE_AUDIT.md`:
-  vision detection is the biggest cost (Web Worker next, Senses lane); shadows, instancing,
-  lights and textures are World-lane items for Samia.
+- Performance: was ~11 FPS on the laptop's Intel GPU, CPU-bound. Vision detection now runs in a
+  Web Worker (~+35% FPS, ~16 FPS). See `docs/PERFORMANCE_AUDIT.md`; shadows, instancing, lights
+  and textures are World-lane items for Samia.
 
 ## Exact next task
 Get the follow-up PR ("Senses lane: fixes from live testing", a/vision-input into

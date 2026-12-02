@@ -142,4 +142,4 @@
 - [ ] `SHOUT_RMS_THRESHOLD` to 0.3 (Samia, `src/config/constants.ts`)
 - [ ] Audio engine (waiting for Samia's confirmation)
 - [ ] Integration with the World lane
-- Total: 126 tests passing (`npm test`), `npm run typecheck` clean
+- Total: 142 tests passing (`npm test`), `npm run typecheck` clean
