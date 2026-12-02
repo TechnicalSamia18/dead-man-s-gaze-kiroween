@@ -12,6 +12,7 @@
 
 import type { GameState } from '../game/stateMachine';
 import { RESTART_DELAY_MS } from '../game/stateMachine';
+import { ZONES } from '../game/world';
 
 interface EndScreen {
   root: HTMLElement;
@@ -83,14 +84,20 @@ function words(state: GameState): [string, string] {
   if (state.phase === 'WIN') {
     return [
       'Dawn breaks over Hollow Creek.',
-      `The Warden is ash on the wind. ${state.bossBlinkCount === 0 ? 'You never once looked away.' : 'You faltered once — and held.'}`,
+      `The thing beneath the altar burns away in the first light. ${
+        state.bossBlinkCount === 0
+          ? 'You never once looked away.'
+          : 'You faltered — and still you held.'
+      }`,
     ];
   }
-  if (state.defeatCause === 'WARDEN') {
-    return ['The Warden takes you.', 'Your eyes closed. His never did.'];
+  if (state.defeatCause === 'BOSS') {
+    return ['It takes you at the altar.', 'Your eyes closed. Its never did.'];
   }
-  return [
-    'They reached the lantern.',
-    `The flame goes out. ${state.wardsSealed} of 5 wards were sealed before the dark came in.`,
-  ];
+  return ['They reached the lantern.', `The flame goes out in ${placeName(state)}.`];
+}
+
+function placeName(state: GameState): string {
+  const name = ZONES.find((z) => z.id === state.zone)?.name;
+  return name === undefined ? 'the dark between the graves' : name.replace(/^The /, 'the ');
 }

@@ -1,35 +1,31 @@
 /**
  * src/render/warden.ts
- * The Warden of the Hollow.
+ * The thing beneath the altar, and the one who watches you on the way there.
  *
- *  - Before the boss he stands by the altar, watching you all night.
- *  - RISING: he climbs out of the earth wherever you are looking.
- *  - STARE: he holds your gaze, creeping closer as the timer runs down.
- *    Blink once and he is suddenly at arm's length — no tween, he is just *there*.
- *  - WIN: at dawn he shatters into embers that drift up into the light.
+ *  - The Watcher (the gravekeeper) stands by the broken chapel as you approach,
+ *    lantern in hand, watching you. Come close and he is simply gone.
+ *  - The boss is a giant stalker. It climbs out of the earth behind the altar,
+ *    then is wherever the state says — circling you when you look away,
+ *    lunging when you blink. At dawn it burns away into embers.
  */
 
 import * as THREE from 'three';
 import type { GameState } from '../game/stateMachine';
-import { BOSS_STARE_DURATION_MS } from '../config/constants';
-import { BOSS_RISE_MS } from '../game/bossFight';
+import { BOSS_RISE_MS, bossPosition } from '../game/bossFight';
+import { CHAPEL } from './graveyardLayout';
 import { cloneModel } from './models';
 
-const START_DISTANCE = 5.5;
-const END_DISTANCE = 3.8;
-const SURGE_DISTANCE = 1.7;
-const BURIED_DEPTH = 2.9; // how far below ground he starts his rise
-const EYE_HEIGHT_MODEL = 2.18;
-const EYE_HEIGHT_FALLBACK = 2.3;
-const EMBER_COUNT = 420;
-const EMBER_LIFE_S = 4.5;
+const BOSS_SCALE = 2.6; // the stalker is ~2.4 m: this one stands over six
+const BURIED_DEPTH = 7;
+const EMBER_COUNT = 520;
+const EMBER_LIFE_S = 5;
+const WATCHER_POS = new THREE.Vector3(CHAPEL.x - 6, 0, CHAPEL.z + 7);
+const WATCHER_VANISH_DISTANCE = 10;
 
-interface Warden {
+interface Boss {
   root: THREE.Group;
-  body: THREE.Object3D;
-  usingModel: boolean;
-  eyes: THREE.Mesh[];
-  eyeMat: THREE.MeshStandardMaterial;
+  body: THREE.Object3D | null;
+  glow: THREE.PointLight;
 }
 
 interface Embers {
@@ -40,103 +36,104 @@ interface Embers {
   startedAt: number; // seconds (scene time); -1 = not burning
 }
 
-let _w: Warden | null = null;
+let _boss: Boss | null = null;
 let _embers: Embers | null = null;
-/** Before the boss, the Warden stands by the altar, watching. Gone when he comes for you. */
 let _watcher: THREE.Object3D | null = null;
-const WATCHER_POS = new THREE.Vector3(5.2, 0, -27);
-/** Where he last stood — the embers burst from here. */
+let _watcherGone = false;
+/** Where it last stood — the embers burst from here. */
 const _lastPos = new THREE.Vector3();
 
 export function initWarden(scene: THREE.Scene): void {
   const root = new THREE.Group();
   root.visible = false;
-
-  const body = buildFallback();
-  root.add(body);
-
-  // Milky, unblinking eyes.
-  const eyeMat = new THREE.MeshStandardMaterial({
-    color: 0xe8f0ff,
-    emissive: new THREE.Color(0xe8f0ff),
-    emissiveIntensity: 3,
-    fog: false,
-  });
-  const eyeGeo = new THREE.SphereGeometry(0.06, 10, 10);
-  const eyes = [new THREE.Mesh(eyeGeo, eyeMat), new THREE.Mesh(eyeGeo, eyeMat)];
-  root.add(...eyes);
-
   scene.add(root);
-  _w = { root, body, usingModel: false, eyes, eyeMat };
-  placeEyes(_w);
+  // Created now (dark) so the light count never changes mid-game.
+  const glow = new THREE.PointLight(0xff2a1a, 0, 14, 2);
+  scene.add(glow);
+  _boss = { root, body: null, glow };
   _embers = buildEmbers(scene);
 }
 
-/** Called by the scene when the gravekeeper model finishes loading. */
+/** Called when models arrive: the stalker becomes the boss, the gravekeeper the Watcher. */
 export function onWardenModelLoaded(): void {
-  if (_w === null || _w.usingModel) return;
-  const model = cloneModel('warden');
-  if (model === null) return;
-  _w.root.remove(_w.body);
-  _w.body = model;
-  _w.root.add(model);
-  _w.usingModel = true;
-  placeEyes(_w);
-
-  const watcher = cloneModel('warden');
-  const parent = _w.root.parent;
-  if (watcher !== null && parent !== null) {
-    watcher.position.copy(WATCHER_POS);
-    watcher.lookAt(0, 0, 0);
-    parent.add(watcher);
-    _watcher = watcher;
+  if (_boss === null) return;
+  const parent = _boss.root.parent;
+  if (_watcher === null && parent !== null) {
+    const w = cloneModel('warden');
+    if (w !== null) {
+      w.position.copy(WATCHER_POS);
+      parent.add(w);
+      _watcher = w;
+    }
   }
+}
+
+export function onBossModelLoaded(): void {
+  if (_boss === null || _boss.body !== null) return;
+  const body = cloneModel('stalker');
+  if (body === null) return;
+  body.scale.multiplyScalar(BOSS_SCALE);
+  _boss.root.add(body);
+  _boss.body = body;
 }
 
 export function updateWarden(state: GameState, t: number, delta: number): void {
-  if (_w === null) return;
+  if (_boss === null) return;
   const now = Date.now();
-  const active = state.phase === 'BOSS';
-  _w.root.visible = active;
-  if (_watcher !== null) _watcher.visible = state.phase === 'PLAY' || state.phase === 'DEFEAT';
-
+  updateWatcher(state);
   updateEmbers(state, t, delta);
-  if (!active || state.bossTimerStart === null) return;
 
-  const stareStart = state.bossTimerStart;
-  const rising = now < stareStart;
-  const progress = 1 - state.bossTimerRemaining / BOSS_STARE_DURATION_MS;
-  const distance =
-    state.bossBlinkCount > 0
-      ? SURGE_DISTANCE
-      : START_DISTANCE + (END_DISTANCE - START_DISTANCE) * progress;
-
-  // Rising out of the earth: slow, then a final heave
-  let y = 0;
-  if (rising) {
-    const p = THREE.MathUtils.clamp(1 - (stareStart - now) / BOSS_RISE_MS, 0, 1);
-    y = -BURIED_DEPTH * (1 - p ** 2.2) + Math.sin(p * 40) * 0.02 * (1 - p);
+  const active =
+    state.phase === 'BOSS' || (state.phase === 'DEFEAT' && state.defeatCause === 'BOSS');
+  _boss.root.visible = active && _boss.body !== null;
+  if (!_boss.root.visible) {
+    _boss.glow.intensity = 0;
+    return;
   }
 
-  // He is always where you look.
-  _w.root.position.set(Math.sin(state.headYaw) * distance, y, -Math.cos(state.headYaw) * distance);
-  _w.root.lookAt(0, y, 0);
-  _lastPos.copy(_w.root.position);
+  const pos = bossPosition(state);
+  let y = 0;
+  if (state.bossTimerStart !== null && now < state.bossTimerStart) {
+    // Clawing its way up out of the earth
+    const p = THREE.MathUtils.clamp(1 - (state.bossTimerStart - now) / BOSS_RISE_MS, 0, 1);
+    y = -BURIED_DEPTH * (1 - p ** 1.8) + Math.sin(p * 50) * 0.05 * (1 - p);
+  }
+  _boss.root.position.set(pos.x, y, pos.z);
+  _boss.root.lookAt(state.player.x, y, state.player.z);
+  _lastPos.set(pos.x, 0, pos.z);
 
-  // Breathing swell — the illusion that he is about to lunge. After the surge it grows.
-  const surged = state.bossSurgeAt > 0;
-  const swell = Math.max(0, Math.sin(t * (surged ? 3.1 : 1.7))) ** 8 * (surged ? 0.1 : 0.06);
-  _w.root.scale.setScalar(1 + swell);
+  // It swells as it lunges, and breathes heavily the rest of the time.
+  const lunge = Math.max(0, 1 - (now - state.bossSurgeAt) / 450);
+  const breath = Math.max(0, Math.sin(t * 1.4)) ** 6 * 0.04;
+  _boss.root.scale.setScalar(1 + breath + lunge * 0.12);
 
-  _w.eyeMat.emissiveIntensity = rising ? 1.5 : 3 + progress * 3 + state.bossBlinkCount * 2;
+  // A red glow bleeds from it; brighter the closer it gets
+  _boss.glow.position.set(pos.x, y + 5, pos.z);
+  _boss.glow.intensity = 6 + Math.max(0, 1 - state.bossDistance / 12) * 14 + lunge * 20;
 }
 
 export function disposeWarden(): void {
-  _w = null;
+  _boss = null;
   _embers = null;
+  _watcher = null;
 }
 
-// ── Dawn: the Warden burns away ───────────────────────────────────────────
+// ── The Watcher ───────────────────────────────────────────────────────────
+
+function updateWatcher(state: GameState): void {
+  if (_watcher === null) return;
+  if (state.phase !== 'PLAY') {
+    _watcher.visible = false;
+    if (state.phase === 'TITLE' || state.phase === 'CALIBRATION') _watcherGone = false;
+    return;
+  }
+  const d = Math.hypot(state.player.x - WATCHER_POS.x, state.player.z - WATCHER_POS.z);
+  if (d < WATCHER_VANISH_DISTANCE) _watcherGone = true; // come close and he is gone
+  _watcher.visible = !_watcherGone;
+  if (_watcher.visible) _watcher.lookAt(state.player.x, 0, state.player.z);
+}
+
+// ── Dawn: it burns away ───────────────────────────────────────────────────
 
 function buildEmbers(scene: THREE.Scene): Embers {
   const positions = new Float32Array(EMBER_COUNT * 3);
@@ -146,7 +143,7 @@ function buildEmbers(scene: THREE.Scene): Embers {
   const material = new THREE.PointsMaterial({
     color: new THREE.Color(0xffa040).multiplyScalar(3), // HDR — blooms
     map: softDot(),
-    size: 0.09,
+    size: 0.12,
     transparent: true,
     opacity: 0,
     depthWrite: false,
@@ -164,16 +161,16 @@ function updateEmbers(state: GameState, t: number, delta: number): void {
   if (e === null) return;
 
   if (state.phase === 'WIN' && e.startedAt < 0) {
-    // Ignite: scatter embers through his silhouette, flung up and out
+    // Ignite: scatter embers through its body, flung up and out
     for (let i = 0; i < EMBER_COUNT; i++) {
       const a = Math.random() * Math.PI * 2;
-      const r = Math.random() * 0.45;
+      const r = Math.random() * 1.6;
       e.positions[i * 3] = _lastPos.x + Math.cos(a) * r;
-      e.positions[i * 3 + 1] = Math.random() * 2.6;
+      e.positions[i * 3 + 1] = Math.random() * 6;
       e.positions[i * 3 + 2] = _lastPos.z + Math.sin(a) * r;
-      e.velocities[i * 3] = Math.cos(a) * (0.3 + Math.random() * 0.9);
-      e.velocities[i * 3 + 1] = 0.6 + Math.random() * 1.6;
-      e.velocities[i * 3 + 2] = Math.sin(a) * (0.3 + Math.random() * 0.9);
+      e.velocities[i * 3] = Math.cos(a) * (0.4 + Math.random() * 1.2);
+      e.velocities[i * 3 + 1] = 0.8 + Math.random() * 2;
+      e.velocities[i * 3 + 2] = Math.sin(a) * (0.4 + Math.random() * 1.2);
     }
     e.startedAt = t;
     e.points.visible = true;
@@ -186,16 +183,12 @@ function updateEmbers(state: GameState, t: number, delta: number): void {
 
   const age = t - e.startedAt;
   e.material.opacity = Math.max(0, 1 - age / EMBER_LIFE_S);
-  for (let i = 0; i < EMBER_COUNT; i++) {
-    e.positions[i * 3] = (e.positions[i * 3] ?? 0) + (e.velocities[i * 3] ?? 0) * delta;
-    e.positions[i * 3 + 1] = (e.positions[i * 3 + 1] ?? 0) + (e.velocities[i * 3 + 1] ?? 0) * delta;
-    e.positions[i * 3 + 2] = (e.positions[i * 3 + 2] ?? 0) + (e.velocities[i * 3 + 2] ?? 0) * delta;
+  for (let i = 0; i < EMBER_COUNT * 3; i++) {
+    e.positions[i] = (e.positions[i] ?? 0) + (e.velocities[i] ?? 0) * delta;
   }
   const attr = e.points.geometry.attributes['position'];
   if (attr !== undefined) attr.needsUpdate = true;
 }
-
-// ── Helpers ────────────────────────────────────────────────────────────────
 
 /** A soft round glow, so embers read as sparks rather than square pixels. */
 function softDot(): THREE.CanvasTexture {
@@ -213,22 +206,4 @@ function softDot(): THREE.CanvasTexture {
     ctx.fillRect(0, 0, size, size);
   }
   return new THREE.CanvasTexture(canvas);
-}
-
-function placeEyes(w: Warden): void {
-  const y = w.usingModel ? EYE_HEIGHT_MODEL : EYE_HEIGHT_FALLBACK;
-  const [l, r] = w.eyes;
-  l?.position.set(-0.1, y, 0.24);
-  r?.position.set(0.1, y, 0.24);
-}
-
-function buildFallback(): THREE.Group {
-  const mat = new THREE.MeshStandardMaterial({ color: 0x08080c, roughness: 1 });
-  const g = new THREE.Group();
-  const robe = new THREE.Mesh(new THREE.ConeGeometry(0.6, 2.0, 9), mat);
-  robe.position.y = 1.0;
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.28, 12, 12), mat);
-  head.position.y = 2.3;
-  g.add(robe, head);
-  return g;
 }

@@ -1,239 +1,279 @@
 /**
  * src/game/ghoulAI.ts
- * Pure ghoul state — no Three.js, no DOM.
- * All functions are (state) => newState. Testable headlessly.
+ * The things in the graveyard — pure functions over world positions. No Three.js.
+ *
+ * Every creature sleeps where it was buried until you come near. Then:
+ *
+ *  WEEPING_STONE  Each blink, a step toward you. Frozen while you look at it;
+ *                 inches closer when you look away.
+ *  HOLLOW_DECOY   Moves like a Weeping Stone but is only a phantom: when it
+ *                 reaches you it shrieks and dissolves. It cannot kill.
+ *  CRAWLER        Rushes you whenever it is NOT in your gaze. Turn around and it
+ *                 is right there. Lunges when you blink.
+ *  WHISPER_HOUND  Blind to your gaze, hunts by sound: whispered spells draw it,
+ *                 shouts bring it running. Prowls when you're blind or terrified.
+ *  WAILING_GHOST  When you blink she is suddenly closer — right in front of you,
+ *                 screaming. Her touch cannot kill, but it floods you with fear.
  */
 
 import {
   GHOUL_BLINK_STEP_BASE,
   GHOUL_BLINK_STEP_MAX,
-  GHOUL_LONG_CLOSE_CREEP_SPEED,
-  ZONE_FOG_RADIUS,
   FEAR_WHISPER_HOUND_THRESHOLD,
+  GAZE_CONE_HALF_ANGLE_RAD,
 } from '../config/constants';
-import { isInGazeCone } from './stateMachine';
-import type { GameState } from './stateMachine';
+import type { CreatureKind, Point } from './world';
+import { SPAWNS } from './world';
+import { angleDelta, bearing } from './player';
+import type { Player } from './player';
 
-// ── Types ──────────────────────────────────────────────────────────────────
-
-export type GhoulArchetype = 'WEEPING_STONE' | 'WHISPER_HOUND' | 'HOLLOW_DECOY';
+export type GhoulArchetype = CreatureKind;
 
 export interface GhoulState {
   readonly id: string;
   readonly archetype: GhoulArchetype;
-  /** Distance from player in metres. Defeat when <= ZONE_SAFE_RADIUS (2m). */
-  readonly distance: number;
-  /** Horizontal angle from player in radians — used for gaze cone check. */
-  readonly angleFromPlayer: number;
-  /** True if this ghoul carries a ward sigil (only WEEPING_STONE can). */
-  readonly isSignalBearer: boolean;
-  /** Timestamp until which this ghoul is stunned (from IGNITE). */
+  readonly x: number;
+  readonly z: number;
+  /** Where it was buried — the ghost returns here after touching you. */
+  readonly homeX: number;
+  readonly homeZ: number;
+  /** Asleep until the player comes within its wake radius. */
+  readonly awake: boolean;
   readonly stunnedUntil: number;
-  /** True while suppressed by SILENCE spell (WHISPER_HOUND only). */
-  readonly silenced: boolean;
-  /** Timestamp until which this ghoul is suppressed. */
   readonly silencedUntil: number;
+  /** Last time it lunged, appeared or shrieked — renderer and audio react to it. */
+  readonly startledAt: number;
+  /** The ghost won't return to you before this. */
+  readonly restUntil: number;
 }
+
+// ── Tuning ─────────────────────────────────────────────────────────────────
+
+/** How close you must come before each kind wakes. */
+export const WAKE_RADIUS: Record<GhoulArchetype, number> = {
+  WEEPING_STONE: 16,
+  HOLLOW_DECOY: 16,
+  CRAWLER: 20,
+  WHISPER_HOUND: 24,
+  WAILING_GHOST: 14,
+};
+/** Within this distance a killer has you. */
+export const CATCH_RADIUS = 1.3;
+/** The gaze only holds what is near enough to see through the fog. */
+export const GAZE_RANGE = 30;
+
+export const STONE_CREEP_SPEED = 0.35; // m/s, out of your gaze
+export const STONE_BLIND_SPEED = 0.7; // m/s, while your eyes are shut
+export const CRAWLER_SPEED = 2.6; // m/s — faster than you walk
+export const CRAWLER_LUNGE = 3;
+export const HOUND_PROWL_SPEED = 0.9;
+export const HOUND_WHISPER_STEP = 1.5;
+export const HOUND_SHOUT_STEP = 5;
+export const GHOST_APPEAR_STEP = 3.2; // each blink she is this much closer
+export const GHOST_TOUCH_RADIUS = 1.6;
+export const GHOST_REST_MS = 9000;
+
+/** Kinds that end the run when they reach you. */
+export function isKiller(kind: GhoulArchetype): boolean {
+  return kind === 'WEEPING_STONE' || kind === 'CRAWLER' || kind === 'WHISPER_HOUND';
+}
+
+// ── Spawning ───────────────────────────────────────────────────────────────
 
 let _nextId = 0;
-function nextId(): string {
+
+/** Everything in the graveyard, asleep where it was laid. */
+export function spawnGraveyard(): GhoulState[] {
+  return SPAWNS.map((s) => makeGhoul(s.kind, s.at));
+}
+
+export function makeGhoul(kind: GhoulArchetype, at: Point): GhoulState {
   _nextId += 1;
-  return `ghoul_${_nextId}`;
-}
-
-// ── Spawn ──────────────────────────────────────────────────────────────────
-
-/**
- * Spawn a wave of ghouls for a given ward index (0 = tutorial, 4 = final).
- * Returns a fresh array — does not mutate anything.
- */
-export function spawnWave(wardIndex: number): GhoulState[] {
-  const wave: GhoulState[] = [];
-
-  // Wave composition by ward
-  const counts: Record<number, { stones: number; decoys: number; hounds: number }> = {
-    0: { stones: 2, decoys: 0, hounds: 0 },
-    1: { stones: 2, decoys: 1, hounds: 0 },
-    2: { stones: 3, decoys: 1, hounds: 0 },
-    3: { stones: 3, decoys: 2, hounds: 1 },
-    4: { stones: 4, decoys: 2, hounds: 1 },
-  };
-
-  const config = counts[Math.min(wardIndex, 4)] ?? counts[4];
-  if (config === undefined) return wave;
-
-  // Spawn Weeping Stones — one is randomly the sigil-bearer
-  const sigil = Math.floor(Math.random() * config.stones);
-  for (let i = 0; i < config.stones; i++) {
-    wave.push(makeGhoul('WEEPING_STONE', i === sigil));
-  }
-
-  // Spawn Decoys
-  for (let i = 0; i < config.decoys; i++) {
-    wave.push(makeGhoul('HOLLOW_DECOY', false));
-  }
-
-  // Spawn Whisper-Hounds
-  for (let i = 0; i < config.hounds; i++) {
-    wave.push(makeGhoul('WHISPER_HOUND', false));
-  }
-
-  return wave;
-}
-
-function makeGhoul(archetype: GhoulArchetype, isSignalBearer: boolean): GhoulState {
-  // Spread ghouls around the fog wall (12m–22m), random angle across the full arc
-  const distance = 14 + Math.random() * 8;
-  const angle = (Math.random() - 0.5) * 2.2; // roughly ±126° in front
-
   return {
-    id: nextId(),
-    archetype,
-    distance,
-    angleFromPlayer: angle,
-    isSignalBearer: archetype === 'WEEPING_STONE' && isSignalBearer,
+    id: `ghoul_${_nextId}`,
+    archetype: kind,
+    x: at.x,
+    z: at.z,
+    homeX: at.x,
+    homeZ: at.z,
+    awake: false,
     stunnedUntil: 0,
-    silenced: false,
     silencedUntil: 0,
+    startledAt: 0,
+    restUntil: 0,
   };
 }
 
-// ── Event application ──────────────────────────────────────────────────────
+// ── Geometry helpers ───────────────────────────────────────────────────────
 
-/**
- * Apply a discrete game event to all ghouls.
- * Returns a new array — originals are never mutated.
- */
-export function applyGhoulEvent(
-  ghouls: readonly GhoulState[],
-  eventType: 'BLINK' | 'SHOUT' | 'WHISPER',
-  state: GameState,
-): GhoulState[] {
-  const now = Date.now();
-
-  return ghouls.map((g) => {
-    // Stunned ghouls never move
-    if (g.stunnedUntil > now) return g;
-
-    switch (g.archetype) {
-      case 'WEEPING_STONE':
-      case 'HOLLOW_DECOY':
-        return eventType === 'BLINK' ? advanceWeepingStone(g, state) : g;
-
-      case 'WHISPER_HOUND':
-        return advanceWhisperHound(g, eventType, state, now);
-    }
-  });
+export function distanceTo(g: GhoulState, p: Point): number {
+  return Math.hypot(g.x - p.x, g.z - p.z);
 }
 
-/**
- * Peripheral creep (FR-2.5): with eyes open, stones and decoys outside the
- * ±40° gaze cone still inch forward — far slower than when your eyes are shut.
- * Covering your flanks means turning your head.
- */
-export const GHOUL_PERIPHERAL_CREEP_SPEED = 0.12; // m/s
-
-/**
- * Continuous per-frame tick — creep and silence expiry.
- *
- * Eyes shut (Grave Sight): everything creeps at the long-close rate — nothing
- * is held by your gaze, and Whisper-Hounds hunt unless SILENCEd.
- * Eyes open: only stones/decoys outside the gaze cone creep, slowly.
- */
-export function tickGhouls(
-  ghouls: readonly GhoulState[],
-  deltaSeconds: number,
-  headYaw: number,
-  eyesClosed: boolean,
-  now: number,
-): GhoulState[] {
-  return ghouls.map((g) => {
-    let next = g;
-
-    // Expire silence
-    if (g.silenced && now > g.silencedUntil) {
-      next = { ...next, silenced: false };
-    }
-
-    if (g.stunnedUntil > now) return next; // stunned ghouls never move
-
-    let speed = 0;
-    if (g.archetype === 'WHISPER_HOUND') {
-      if (eyesClosed && !next.silenced) speed = GHOUL_LONG_CLOSE_CREEP_SPEED;
-    } else if (eyesClosed) {
-      speed = GHOUL_LONG_CLOSE_CREEP_SPEED;
-    } else if (!isInGazeCone(g.angleFromPlayer, headYaw)) {
-      speed = GHOUL_PERIPHERAL_CREEP_SPEED;
-    }
-
-    if (speed > 0) {
-      next = { ...next, distance: Math.max(0, next.distance - speed * deltaSeconds) };
-    }
-    return next;
-  });
+/** Is this creature held in your gaze (in view, near enough, eyes open)? */
+export function inGaze(g: GhoulState, player: Player, gaze: number): boolean {
+  if (distanceTo(g, player) > GAZE_RANGE) return false;
+  return Math.abs(angleDelta(bearing(player, g), gaze)) <= GAZE_CONE_HALF_ANGLE_RAD;
 }
 
-// ── Archetype movement logic ───────────────────────────────────────────────
-
-function advanceWeepingStone(g: GhoulState, state: GameState): GhoulState {
-  // Frozen when in gaze cone with eyes open
-  if (state.eyeState === 'OPEN' && isInGazeCone(g.angleFromPlayer, state.headYaw)) {
-    return g;
-  }
-
-  const step = blinkStep(state.fearLevel);
-  return { ...g, distance: Math.max(0, g.distance - step) };
+/** Move `step` metres straight toward the player (never past them). */
+function approach(g: GhoulState, player: Player, step: number): GhoulState {
+  const d = distanceTo(g, player);
+  if (d <= 0.001 || step <= 0) return g;
+  const k = Math.min(step, d) / d;
+  return { ...g, x: g.x + (player.x - g.x) * k, z: g.z + (player.z - g.z) * k };
 }
 
-function advanceWhisperHound(
-  g: GhoulState,
-  eventType: 'BLINK' | 'SHOUT' | 'WHISPER',
-  state: GameState,
-  now: number,
-): GhoulState {
-  // Silenced — doesn't move on voice
-  if (g.silenced && now < g.silencedUntil) return g;
-
-  // Activates on fear > threshold even without voice
-  const fearActivated = state.fearLevel > FEAR_WHISPER_HOUND_THRESHOLD;
-
-  if (eventType === 'SHOUT') {
-    return { ...g, distance: Math.max(0, g.distance - 3.0) };
-  }
-  if (eventType === 'WHISPER') {
-    return { ...g, distance: Math.max(0, g.distance - 0.8) };
-  }
-  if (fearActivated && eventType === 'BLINK') {
-    // Passive creep when fear is high
-    return { ...g, distance: Math.max(0, g.distance - 0.5) };
-  }
-
-  return g;
-}
-
-// ── Silence application (called from stateMachine spell handler) ───────────
-
-export function applySilence(ghouls: readonly GhoulState[], until: number): GhoulState[] {
-  return ghouls.map((g) =>
-    g.archetype === 'WHISPER_HOUND' ? { ...g, silenced: true, silencedUntil: until } : g,
-  );
-}
-
-// ── Helpers ────────────────────────────────────────────────────────────────
-
-/** Interpolate ghoul step distance based on current fear level. */
-function blinkStep(fearLevel: number): number {
+/** Each blink, stones step this far — further the more frightened you are. */
+export function blinkStep(fearLevel: number): number {
   const t = fearLevel / 100;
   return GHOUL_BLINK_STEP_BASE + t * (GHOUL_BLINK_STEP_MAX - GHOUL_BLINK_STEP_BASE);
 }
 
-/** Returns the nearest ghoul to the player regardless of archetype. */
-export function nearestGhoul(ghouls: readonly GhoulState[]): GhoulState | null {
-  if (ghouls.length === 0) return null;
-  return ghouls.reduce((a, b) => (a.distance < b.distance ? a : b));
+// ── Every frame ────────────────────────────────────────────────────────────
+
+export interface WorldView {
+  readonly player: Player;
+  /** Where the player is looking (heading + head glance). */
+  readonly gaze: number;
+  readonly eyesClosed: boolean;
+  readonly fearLevel: number;
+  readonly now: number;
 }
 
-/** Returns all ghouls currently inside the player's gaze cone. */
-export function ghoulsInCone(ghouls: readonly GhoulState[], headYaw: number): GhoulState[] {
-  return ghouls.filter((g) => isInGazeCone(g.angleFromPlayer, headYaw));
+export function tickGhouls(
+  ghouls: readonly GhoulState[],
+  view: WorldView,
+  dt: number,
+): GhoulState[] {
+  return ghouls.map((g) => tickOne(g, view, dt));
+}
+
+function tickOne(g0: GhoulState, v: WorldView, dt: number): GhoulState {
+  let g = g0;
+  const d = distanceTo(g, v.player);
+  if (!g.awake) {
+    if (d > WAKE_RADIUS[g.archetype] || v.now < g.restUntil) return g;
+    g = { ...g, awake: true, startledAt: v.now };
+  }
+  if (g.stunnedUntil > v.now) return g;
+
+  const seen = !v.eyesClosed && inGaze(g, v.player, v.gaze);
+  switch (g.archetype) {
+    case 'WEEPING_STONE':
+    case 'HOLLOW_DECOY':
+      if (seen) return g;
+      return approach(g, v.player, (v.eyesClosed ? STONE_BLIND_SPEED : STONE_CREEP_SPEED) * dt);
+
+    case 'CRAWLER':
+      return seen ? g : approach(g, v.player, CRAWLER_SPEED * dt);
+
+    case 'WHISPER_HOUND': {
+      if (g.silencedUntil > v.now) return g;
+      const prowl = v.eyesClosed || v.fearLevel > FEAR_WHISPER_HOUND_THRESHOLD;
+      return prowl ? approach(g, v.player, HOUND_PROWL_SPEED * dt) : g;
+    }
+
+    case 'WAILING_GHOST':
+      return g; // she only moves when you blink
+  }
+}
+
+// ── When you blink ─────────────────────────────────────────────────────────
+
+export function blinkGhouls(ghouls: readonly GhoulState[], view: WorldView): GhoulState[] {
+  return ghouls.map((g) => {
+    if (!g.awake || g.stunnedUntil > view.now) return g;
+    switch (g.archetype) {
+      case 'WEEPING_STONE':
+      case 'HOLLOW_DECOY':
+        // Your eyes were shut — gazed or not, it moved.
+        return approach(g, view.player, blinkStep(view.fearLevel));
+      case 'CRAWLER':
+        return { ...approach(g, view.player, CRAWLER_LUNGE), startledAt: view.now };
+      case 'WHISPER_HOUND':
+        return g;
+      case 'WAILING_GHOST': {
+        // She reappears closer — straight ahead of you, where you are looking.
+        const dist = Math.max(
+          GHOST_TOUCH_RADIUS * 0.9,
+          distanceTo(g, view.player) - GHOST_APPEAR_STEP,
+        );
+        const ahead = view.gaze + (Math.random() - 0.5) * 0.5;
+        return {
+          ...g,
+          x: view.player.x + Math.sin(ahead) * dist,
+          z: view.player.z - Math.cos(ahead) * dist,
+          startledAt: view.now,
+        };
+      }
+    }
+  });
+}
+
+// ── When you speak ─────────────────────────────────────────────────────────
+
+/** Whisper-Hounds hear every word; a shout brings them running. */
+export function voiceGhouls(
+  ghouls: readonly GhoulState[],
+  view: WorldView,
+  loud: boolean,
+): GhoulState[] {
+  return ghouls.map((g) => {
+    if (g.archetype !== 'WHISPER_HOUND' || g.silencedUntil > view.now) return g;
+    // A shout wakes hounds from far away.
+    const hears =
+      g.awake || distanceTo(g, view.player) <= WAKE_RADIUS.WHISPER_HOUND * (loud ? 2 : 1);
+    if (!hears) return g;
+    const step = loud ? HOUND_SHOUT_STEP : HOUND_WHISPER_STEP;
+    return { ...approach(g, view.player, step), awake: true, startledAt: view.now };
+  });
+}
+
+// ── Spells ─────────────────────────────────────────────────────────────────
+
+/** Nearest awake creature held in your gaze within `range`, or null. */
+export function nearestInGaze(
+  ghouls: readonly GhoulState[],
+  view: WorldView,
+  range: number,
+): GhoulState | null {
+  let best: GhoulState | null = null;
+  let bestD = range;
+  for (const g of ghouls) {
+    const d = distanceTo(g, view.player);
+    if (d <= bestD && inGaze(g, view.player, view.gaze)) {
+      best = g;
+      bestD = d;
+    }
+  }
+  return best;
+}
+
+/** Drive a creature back the way it came and daze it. */
+export function repel(
+  g: GhoulState,
+  player: Player,
+  metres: number,
+  stunUntil: number,
+): GhoulState {
+  const d = Math.max(0.001, distanceTo(g, player));
+  return {
+    ...g,
+    x: g.x + ((g.x - player.x) / d) * metres,
+    z: g.z + ((g.z - player.z) / d) * metres,
+    stunnedUntil: stunUntil,
+  };
+}
+
+/** The ghost, satisfied for now, goes back to her grave. */
+export function sendHome(g: GhoulState, now: number): GhoulState {
+  return {
+    ...g,
+    x: g.homeX,
+    z: g.homeZ,
+    awake: false,
+    restUntil: now + GHOST_REST_MS,
+    startledAt: now,
+  };
 }

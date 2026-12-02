@@ -44,4 +44,5 @@ export const LANTERN_IGNITE_COST = 30;
 export const SPELL_COOLDOWN_MS = 1500;
 
 // ── Audio ─────────────────────────────────────────────────────────────────
-export const SHOUT_RMS_THRESHOLD = 0.6; // normalized 0–1
+// Live mic test (Person A, Dec 1): a loud shout peaked at rms ~0.46, so 0.6 never fired.
+export const SHOUT_RMS_THRESHOLD = 0.3; // normalized 0–1

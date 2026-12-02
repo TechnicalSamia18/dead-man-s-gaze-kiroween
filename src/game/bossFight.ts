@@ -1,71 +1,179 @@
 /**
  * src/game/bossFight.ts
- * The Warden of the Hollow — the staring contest. Pure functions over GameState:
- * no Three.js, no DOM, no clock reads (every timestamp is passed in).
+ * The thing beneath the altar — a giant stalker. Pure functions over GameState.
  *
- *   RISING  The fifth ward is sealed. Every ghoul vanishes, the graveyard goes
- *           silent and the Warden rises. Blinks are forgiven while he rises.
- *   STARE   BOSS_STARE_DURATION_MS of unbroken gaze.
- *           First blink: the ward shield breaks and he surges to arm's length.
- *           Second blink: DEFEAT. Holding until the timer empties: WIN (dawn).
- *
- * Closing your eyes for long (LONG_CLOSE) during the stare counts as a blink.
+ *   TRAPPED  You reach the altar and your body is no longer yours: it walks you
+ *            to the stone and turns you to face it. The clearing seals.
+ *   RISING   It climbs out of the ground behind the altar. Blinks are forgiven.
+ *   FIGHT    While you hold it in your gaze it is frozen, and the dawn meter
+ *            fills. Look away — or close your eyes — and it circles to your back
+ *            and closes in. Every blink, it lunges. At a third and two-thirds of
+ *            the meter it shrieks and calls crawlers out of the ground.
+ *            It reaches you: DEFEAT. The meter fills: WIN, at dawn.
  */
 
-import { BOSS_STARE_DURATION_MS, BOSS_MAX_BLINKS } from '../config/constants';
+import { ALTAR, ALTAR_STAND, ALTAR_ARENA_RADIUS } from './world';
+import { angleDelta, bearing } from './player';
+import type { Player } from './player';
+import { makeGhoul } from './ghoulAI';
+import { GAZE_CONE_HALF_ANGLE_RAD } from '../config/constants';
 import type { GameState } from './stateMachine';
 
-/** How long the Warden takes to rise before the stare begins. */
-export const BOSS_RISE_MS = 4000;
+export const TRAP_MS = 6500; // the body walks itself to the altar
+export const BOSS_RISE_MS = 4500; // it climbs out of the ground
+export const BOSS_HOLD_MS = 15000; // total gaze needed to win
+export const BOSS_START_DISTANCE = 11;
+export const BOSS_CATCH_DISTANCE = 2.4;
+export const BOSS_CLOSE_SPEED = 1.15; // m/s while unwatched
+export const BOSS_CIRCLE_SPEED = 0.55; // rad/s around you, toward your back
+export const BOSS_LUNGE = 2.4; // metres per blink
+export const BOSS_IGNITE_PUSH = 4;
+export const BOSS_BEGONE_PUSH = 2.5;
+export const BOSS_STUN_MS = 3000;
+/** Meter fractions at which it shrieks and summons crawlers. */
+export const SUMMON_AT: readonly number[] = [1 / 3, 2 / 3];
 
-export type BossStage = 'RISING' | 'STARE';
+export type BossStage = 'RISING' | 'FIGHT';
 
-/** Which part of the encounter we're in. Only meaningful while phase === 'BOSS'. */
 export function bossStage(state: GameState, nowMs: number): BossStage {
-  return state.bossTimerStart !== null && nowMs >= state.bossTimerStart ? 'STARE' : 'RISING';
+  return state.bossTimerStart !== null && nowMs >= state.bossTimerStart ? 'FIGHT' : 'RISING';
 }
 
-/** The fifth ward is sealed: clear the graveyard and summon the Warden. */
+/** Where the boss stands, in world coordinates. */
+export function bossPosition(state: GameState): { x: number; z: number } {
+  return {
+    x: state.player.x + Math.sin(state.bossAngle) * state.bossDistance,
+    z: state.player.z - Math.cos(state.bossAngle) * state.bossDistance,
+  };
+}
+
+/** Is the boss held in your gaze right now? */
+export function bossInGaze(state: GameState): boolean {
+  if (state.graveSightActive) return false;
+  const gaze = state.player.heading + state.headYaw;
+  return Math.abs(angleDelta(state.bossAngle, gaze)) <= GAZE_CONE_HALF_ANGLE_RAD;
+}
+
+/** You stepped into the clearing: your body is taken. */
+export function enterTrap(state: GameState, timestamp: number): GameState {
+  return {
+    ...state,
+    phase: 'TRAPPED',
+    trappedAt: timestamp,
+    graveSightActive: false,
+    eyeState: 'OPEN',
+    // Everything else in the graveyard falls still and silent.
+    ghouls: [],
+  };
+}
+
+/** Per-frame while trapped: the body walks to the altar, then it rises. */
+export function tickTrap(state: GameState, dt: number, nowMs: number): GameState {
+  const t = Math.min(1, (nowMs - state.trappedAt) / TRAP_MS);
+  const target = bearing(ALTAR_STAND, ALTAR);
+  // Walk, unwillingly, to the stone — and turn to face it.
+  const k = Math.min(1, dt * 1.1);
+  const player: Player = {
+    x: state.player.x + (ALTAR_STAND.x - state.player.x) * k,
+    z: state.player.z + (ALTAR_STAND.z - state.player.z) * k,
+    heading: state.player.heading + angleDelta(target, state.player.heading) * k,
+  };
+  const next = { ...state, player };
+  return t >= 1 ? enterBoss(next, nowMs) : next;
+}
+
+/** It rises behind the altar, straight ahead of you. */
 export function enterBoss(state: GameState, timestamp: number): GameState {
   return {
     ...state,
     phase: 'BOSS',
+    player: { ...ALTAR_STAND, heading: bearing(ALTAR_STAND, ALTAR) },
+    headYaw: 0,
     ghouls: [],
-    graveSightActive: false,
-    eyeState: 'OPEN',
     bossTimerStart: timestamp + BOSS_RISE_MS,
-    bossTimerRemaining: BOSS_STARE_DURATION_MS,
+    bossTimerRemaining: BOSS_HOLD_MS,
     bossBlinkCount: 0,
     bossSurgeAt: 0,
+    bossAngle: bearing(ALTAR_STAND, ALTAR),
+    bossDistance: BOSS_START_DISTANCE,
+    bossStunnedUntil: 0,
+    bossSummons: 0,
   };
 }
 
-/** A blink (or long close) during the boss. Forgiven while he is still rising. */
+/** A blink in the fight: it lunges. */
 export function bossBlink(state: GameState, timestamp: number): GameState {
-  if (bossStage(state, timestamp) === 'RISING') return state;
-
-  const blinks = state.bossBlinkCount + 1;
-  if (blinks > BOSS_MAX_BLINKS) {
-    return {
+  if (bossStage(state, timestamp) === 'RISING' || state.bossStunnedUntil > timestamp) return state;
+  return withCatch(
+    {
       ...state,
-      bossBlinkCount: blinks,
-      isAlive: false,
-      phase: 'DEFEAT',
-      defeatCause: 'WARDEN',
-      endedAt: timestamp,
-    };
-  }
-  // Shield breaks; he surges. The timer keeps running — no reset.
-  return { ...state, bossBlinkCount: blinks, bossSurgeAt: timestamp };
+      bossDistance: state.bossDistance - BOSS_LUNGE,
+      bossBlinkCount: state.bossBlinkCount + 1,
+      bossSurgeAt: timestamp,
+    },
+    timestamp,
+  );
 }
 
-/** Per-frame countdown. Dawn comes when the stare is held to zero. */
-export function tickBoss(state: GameState, nowMs: number): GameState {
-  if (state.bossTimerStart === null) return state;
-  const elapsed = Math.max(0, nowMs - state.bossTimerStart);
-  const remaining = Math.max(0, BOSS_STARE_DURATION_MS - elapsed);
-  if (remaining <= 0) {
-    return { ...state, bossTimerRemaining: 0, phase: 'WIN', endedAt: nowMs };
+/** Spells against it. IGNITE stuns and drives it back; BEGONE shoves it. */
+export function repelBoss(state: GameState, metres: number, stunUntil: number): GameState {
+  return {
+    ...state,
+    bossDistance: Math.min(ALTAR_ARENA_RADIUS + 2, state.bossDistance + metres),
+    bossStunnedUntil: Math.max(state.bossStunnedUntil, stunUntil),
+  };
+}
+
+/** Per-frame during the fight. */
+export function tickBoss(state: GameState, dt: number, nowMs: number): GameState {
+  if (bossStage(state, nowMs) === 'RISING') return state;
+  let next = state;
+
+  if (bossInGaze(state)) {
+    // Held. The dawn meter fills.
+    const remaining = Math.max(0, state.bossTimerRemaining - dt * 1000);
+    next = { ...next, bossTimerRemaining: remaining };
+    if (remaining <= 0) return { ...next, phase: 'WIN', endedAt: nowMs };
+    next = maybeSummon(next, nowMs);
+  } else if (state.bossStunnedUntil <= nowMs) {
+    // Unwatched: it circles toward your back and closes in.
+    const gaze = state.player.heading + state.headYaw;
+    const away = angleDelta(state.bossAngle, gaze) >= 0 ? 1 : -1;
+    next = {
+      ...next,
+      bossAngle: state.bossAngle + away * BOSS_CIRCLE_SPEED * dt,
+      bossDistance: state.bossDistance - BOSS_CLOSE_SPEED * dt,
+    };
   }
-  return { ...state, bossTimerRemaining: remaining };
+  return withCatch(next, nowMs);
+}
+
+/** At each third of the meter it shrieks and crawlers claw out of the ground. */
+function maybeSummon(state: GameState, nowMs: number): GameState {
+  const done = 1 - state.bossTimerRemaining / BOSS_HOLD_MS;
+  const due = SUMMON_AT.filter((f) => done >= f).length;
+  if (due <= state.bossSummons) return state;
+  const gaze = state.player.heading + state.headYaw;
+  // Behind you, left and right, at the edge of the clearing.
+  const crawlers = [gaze + Math.PI * 0.75, gaze - Math.PI * 0.75].map((a) => ({
+    ...makeGhoul('CRAWLER', {
+      x: state.player.x + Math.sin(a) * (ALTAR_ARENA_RADIUS - 1),
+      z: state.player.z - Math.cos(a) * (ALTAR_ARENA_RADIUS - 1),
+    }),
+    awake: true,
+    startledAt: nowMs,
+  }));
+  return { ...state, bossSummons: due, bossSurgeAt: nowMs, ghouls: [...state.ghouls, ...crawlers] };
+}
+
+function withCatch(state: GameState, timestamp: number): GameState {
+  if (state.bossDistance > BOSS_CATCH_DISTANCE) return state;
+  return {
+    ...state,
+    bossDistance: BOSS_CATCH_DISTANCE,
+    isAlive: false,
+    phase: 'DEFEAT',
+    defeatCause: 'BOSS',
+    endedAt: timestamp,
+  };
 }

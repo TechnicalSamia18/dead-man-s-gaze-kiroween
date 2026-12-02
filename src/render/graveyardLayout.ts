@@ -12,6 +12,11 @@
 import * as THREE from 'three';
 import { cloneModel, cloneProp, hasModel, propSize } from './models';
 import type { KitKey, ModelKey } from './models';
+import { addToChunk } from './worldChunks';
+import { addLightSource } from './lightPool';
+import type { LightSource } from './lightPool';
+import { addCollider, ALTAR, ZONES } from '../game/world';
+import type { Point } from '../game/world';
 
 // ── Tuning ─────────────────────────────────────────────────────────────────
 const SEED = 1313;
@@ -20,13 +25,17 @@ const CLEARING_RADIUS = 3.6; // keep the lantern circle open
 const AISLE_HALF_WIDTH = 1.5; // paved path north to the chapel
 const ROW_SPACING = 2.7;
 const COL_SPACING = 2.3;
-const CHAPEL_Z = -33; // beyond the north gate, at the end of the path
+/** The broken chapel, on the way north beyond the ring's north gate. */
+export const CHAPEL: Point = { x: 9, z: -55 };
+const zoneCenter = (id: string): Point => ZONES.find((z) => z.id === id)?.center ?? { x: 0, z: 0 };
+const ROULETTE = zoneCenter('ROULETTE');
+const CRYPTS = zoneCenter('CRYPTS');
 const SIDE_GATE_ANGLE = -0.96; // ≈ −55°, the Sketchfab entrance
 const LAMP_LIGHT = 0xffa95c;
 
-type Prop = readonly [KitKey, string];
+export type Prop = readonly [KitKey, string];
 
-const HEADSTONES: readonly Prop[] = [
+export const HEADSTONES: readonly Prop[] = [
   ['cemetery', 'Headstone_1'],
   ['cemetery', 'Headstone_2'],
   ['cemetery', 'Headstone_3'],
@@ -51,7 +60,7 @@ const HEADSTONES: readonly Prop[] = [
   ['darkest', 'Grave_Tip_D_LP'],
 ];
 
-const MOUNDS: readonly Prop[] = [
+export const MOUNDS: readonly Prop[] = [
   ['props', 'grave_mound'],
   ['darkest', 'Graund_grave'],
   ['cemetery', 'Grave_Ground_1'],
@@ -68,7 +77,7 @@ const PROP_SCALE: Readonly<Record<string, number>> = {
   Headstone_4: 0.85,
 };
 
-const DEBRIS: readonly Prop[] = [
+export const DEBRIS: readonly Prop[] = [
   ['props', 'skull'],
   ['props', 'rock'],
   ['props', 'rock'],
@@ -126,16 +135,12 @@ const STATUE_SPOTS: ReadonlyArray<readonly [number, number, number]> = [
 ];
 /** The devil statues: huge, horned, half-swallowed by fog. x, z, yaw. */
 const DEVIL_SPOTS: ReadonlyArray<readonly [number, number, number]> = [[17, -6.5, -0.9]];
-/** The whole Devil's Roulette stage, walled, on the left flank. x, z, scale. */
-const ARENA: readonly [number, number, number] = [-14.5, -9.5, 0.4];
-const ARENA_RADIUS = 7.6;
-/** A second, smaller chapel ruin off the right flank, beyond the fence. */
-const SIDE_CHAPEL_ANGLE = 1.25; // ≈ 72°
-const SIDE_CHAPEL_R = 33;
-/** Broken-open crypt yards outside the fence (the diorama's tomb clusters). */
+/** The whole Devil's Roulette stage, walled, in its own plaza on the way north. */
+const ARENA_SCALE = 0.4;
+/** Broken-open crypt yards (the diorama's tomb clusters), deep in the Crypt Yards. */
 const CRYPT_YARDS: ReadonlyArray<readonly [string, number, number]> = [
-  ['broken_tombs_a', -1.55, 31],
-  ['broken_tombs_b', 1.9, 30],
+  ['broken_tombs_a', CRYPTS.x - 9, CRYPTS.z - 4],
+  ['broken_tombs_b', CRYPTS.x + 10, CRYPTS.z + 6],
 ];
 /** Ground the graves must leave empty for monuments. */
 const CLEARINGS: ReadonlyArray<readonly [number, number, number]> = [
@@ -143,7 +148,6 @@ const CLEARINGS: ReadonlyArray<readonly [number, number, number]> = [
   ...DEVIL_SPOTS.map(([x, z]) => [x, z, 3.4] as const),
   [-6, -15, 2.2], // broken tomb
   [6.5, -21.5, 2.2], // broken tomb
-  [ARENA[0], ARENA[1], ARENA_RADIUS], // Devil's Roulette
 ];
 
 /** Tops of flat headstones (filled in by placeGraves) — pumpkins sit up there. */
@@ -161,7 +165,6 @@ const LAMP_SPOTS: ReadonlyArray<readonly [number, number]> = [
 /** This lamp is dead: no light, leaning. Index into LAMP_SPOTS. */
 const DEAD_LAMP = 4;
 
-const ALTAR_Z = -28;
 const WISP_COLOR = 0x5dffb0;
 const WISP_SPOTS: ReadonlyArray<readonly [number, number]> = [
   [-7.5, -10],
@@ -174,24 +177,18 @@ const WISP_SPOTS: ReadonlyArray<readonly [number, number]> = [
 
 export interface Wisp {
   readonly orb: THREE.Mesh;
-  readonly light: THREE.PointLight;
+  readonly light: LightSource;
   readonly x: number;
   readonly z: number;
   readonly phase: number;
 }
 
 export interface GraveyardLayout {
-  /** Warm lamp lights — the scene flickers them each frame. */
-  readonly lampLights: THREE.PointLight[];
-  /** Blood-red ritual light over the altar — pulses like a heartbeat. */
-  readonly altarLights: THREE.PointLight[];
-  /** Will-o'-wisps drifting over graves. */
+  /** Will-o'-wisps drifting over graves (their glow is a pooled light source). */
   readonly wisps: Wisp[];
-  /** Candle-in-a-pumpkin glows. */
-  readonly candleLights: THREE.PointLight[];
 }
 
-const _layout: GraveyardLayout = { lampLights: [], altarLights: [], wisps: [], candleLights: [] };
+const _layout: GraveyardLayout = { wisps: [] };
 const _built = new Set<string>();
 const _size = new THREE.Vector3();
 let _rand = mulberry32(SEED);
@@ -210,11 +207,14 @@ export function buildLayoutSections(scene: THREE.Scene, ground: THREE.Mesh): voi
   section('fence', ['cemetery'], () => placeFence(scene));
   section('trees', ['tree'], () => placeTrees(scene));
   section('lamps', ['lamp'], () => placeLamps(scene));
-  section('chapel', ['chapel'], () => placeSetPiece(scene, 'chapel', 0, CHAPEL_Z, 0));
+  section('chapel', ['chapel'], () => {
+    // The ruin turns its broken face to the path you arrive on.
+    placeSetPiece(scene, 'chapel', CHAPEL.x, CHAPEL.z, null, { x: 0, z: -36 }, 5.5);
+  });
   section('entrance', ['entrance'], () => {
     const r = FENCE_RADIUS + 0.5;
     for (const a of [SIDE_GATE_ANGLE, -SIDE_GATE_ANGLE]) {
-      placeSetPiece(scene, 'entrance', Math.sin(a) * r, -Math.cos(a) * r, null);
+      placeSetPiece(scene, 'entrance', Math.sin(a) * r, -Math.cos(a) * r, null, { x: 0, z: 0 }, 0);
     }
   });
   section('altar', ['altar', 'props', 'darkest'], () => placeAltar(scene));
@@ -228,24 +228,20 @@ export function buildLayoutSections(scene: THREE.Scene, ground: THREE.Mesh): voi
   section('arena', ['arena'], () => {
     const arena = cloneModel('arena');
     if (arena === null) return;
-    arena.position.set(ARENA[0], 0, ARENA[1]);
-    arena.lookAt(0, 0, 0);
-    arena.scale.multiplyScalar(ARENA[2]);
-    scene.add(arena);
-    const glow = new THREE.PointLight(0xff4a12, 10, 14, 2); // hellish under-light
-    glow.position.set(ARENA[0], 1.2, ARENA[1]);
-    scene.add(glow);
-    _layout.altarLights.push(glow);
-  });
-  section('side_chapel', ['chapel'], () => {
-    const x = Math.sin(SIDE_CHAPEL_ANGLE) * SIDE_CHAPEL_R;
-    const z = -Math.cos(SIDE_CHAPEL_ANGLE) * SIDE_CHAPEL_R;
-    const ruin = cloneModel('chapel');
-    if (ruin === null) return;
-    ruin.position.set(x, 0, z);
-    ruin.lookAt(0, 0, 0);
-    ruin.scale.multiplyScalar(0.7);
-    scene.add(ruin);
+    arena.position.set(ROULETTE.x - 6, 0, ROULETTE.z - 4);
+    arena.lookAt(ROULETTE.x + 6, 0, ROULETTE.z + 12);
+    arena.scale.multiplyScalar(ARENA_SCALE);
+    addToChunk(scene, arena);
+    // hellish under-light
+    addLightSource({
+      x: ROULETTE.x - 6,
+      y: 1.2,
+      z: ROULETTE.z - 4,
+      color: 0xff4a12,
+      intensity: 10,
+      distance: 14,
+      kind: 'hellfire',
+    });
   });
 }
 
@@ -274,7 +270,7 @@ function texturedGround(ground: THREE.Mesh): void {
     const tiled = tex.clone();
     tiled.wrapS = THREE.RepeatWrapping;
     tiled.wrapT = THREE.RepeatWrapping;
-    tiled.repeat.set(28, 28);
+    tiled.repeat.set(110, 110); // ~5 m tiles across the whole 560 m ground
     tiled.anisotropy = 8;
     tiled.needsUpdate = true;
     mat[key] = tiled;
@@ -443,7 +439,7 @@ function placeAisle(scene: THREE.Scene): void {
   const step = Math.max(0.5, Math.min(_size.x, _size.z) * 0.98);
   const across = Math.max(_size.x, _size.z) > _size.z ? Math.PI / 2 : 0;
   // From outside the main gate, past your post, on to the chapel
-  for (let z = FENCE_RADIUS + 7; z > CHAPEL_Z + 4; z -= step) {
+  for (let z = FENCE_RADIUS + 7; z > -FENCE_RADIUS - 1; z -= step) {
     const tile = place(
       scene,
       ['props', 'paving'],
@@ -485,7 +481,13 @@ function placeFence(scene: THREE.Scene): void {
     }
   }
 
-  // The north gate hangs open — the path runs through it to the altar and chapel
+  // The fence is a wall: you leave the ring only through the north gate.
+  for (let a = 0; a < Math.PI * 2; a += 0.05) {
+    if (angleGap(a, 0) < 0.075 || angleGap(a, Math.PI) < 0.27) continue;
+    addCollider(Math.sin(a) * FENCE_RADIUS, -Math.cos(a) * FENCE_RADIUS, 0.7);
+  }
+
+  // The north gate hangs open — the way north begins here
   place(scene, ['cemetery', 'Old_Cemetery_Gate_Open'], 0, -FENCE_RADIUS, 0, 0.8);
 }
 
@@ -497,10 +499,8 @@ function placeTrees(scene: THREE.Scene): void {
   // The dead forest pressing in around the fence
   for (let i = 0; i < FOREST_TREES; i++) {
     const a = (i / FOREST_TREES) * Math.PI * 2 + (rand() - 0.5) * 0.12;
-    if (angleGap(a, 0) < 0.25) continue; // keep the chapel visible down the path
+    if (angleGap(a, 0) < 0.6) continue; // the way north (the route builds its own forest)
     if (angleGap(a, Math.PI) < 0.4) continue; // keep the road to the main gate clear
-    if (angleGap(a, SIDE_CHAPEL_ANGLE) < 0.3) continue; // and the side chapel
-    if (CRYPT_YARDS.some(([, ya]) => angleGap(a, ya) < 0.25)) continue;
     const r = FOREST_MIN_R + rand() * (FOREST_MAX_R - FOREST_MIN_R);
     const tree = place(
       scene,
@@ -522,50 +522,54 @@ function placeLamps(scene: THREE.Scene): void {
       lamp.rotation.z = 0.22; // knocked askew, long dead
       return;
     }
-    const light = new THREE.PointLight(LAMP_LIGHT, 5, 9, 2);
-    light.position.set(x, 2.45, z);
-    scene.add(light);
-    _layout.lampLights.push(light);
+    addLightSource({ x, y: 2.45, z, color: LAMP_LIGHT, intensity: 7, distance: 9, kind: 'lamp' });
   });
 }
 
-/** The sacrificial altar before the chapel: blood light, a ring of skulls. */
+/** The sacrificial altar at the very end of the way: blood light, a ring of skulls. */
 function placeAltar(scene: THREE.Scene): void {
-  placeSetPiece(scene, 'altar', 0, ALTAR_Z, 0);
+  const AX = ALTAR.x;
+  const ALTAR_Z = ALTAR.z;
+  placeSetPiece(scene, 'altar', AX, ALTAR_Z, 0, null, 1.2);
   const ring = 9;
   for (let i = 0; i < ring; i++) {
     const a = (i / ring) * Math.PI * 2;
     place(
       scene,
       ['props', 'skull'],
-      Math.sin(a) * 2.1,
+      AX + Math.sin(a) * 2.1,
       ALTAR_Z - Math.cos(a) * 2.1,
       -a + Math.PI,
       1.1,
     );
   }
   for (const side of [-1, 1]) {
-    place(scene, ['darkest', 'stone_bar'], side * 1.6, ALTAR_Z + 1.2, 0, 1.3);
-    place(scene, ['darkest', 'sarcophagus_tip_A'], side * 4.2, ALTAR_Z - 0.5, 0, 1);
+    place(scene, ['darkest', 'stone_bar'], AX + side * 1.6, ALTAR_Z + 1.2, 0, 1.3);
+    place(scene, ['darkest', 'sarcophagus_tip_A'], AX + side * 4.2, ALTAR_Z - 0.5, 0, 1);
   }
-  const blood = new THREE.PointLight(0xc4111c, 9, 9, 2);
-  blood.position.set(0, 1.9, ALTAR_Z);
-  scene.add(blood);
-  _layout.altarLights.push(blood);
+  addLightSource({
+    x: AX,
+    y: 1.9,
+    z: ALTAR_Z,
+    color: 0xc4111c,
+    intensity: 9,
+    distance: 12,
+    kind: 'heartbeat',
+  });
 }
 
 /** Two golems standing as statues at the chapel steps — dormant, eyeless… for now. */
 function placeGuardians(scene: THREE.Scene): void {
   for (const side of [-1, 1]) {
-    const x = side * 3.6;
-    const z = CHAPEL_Z + 3.5;
+    const x = CHAPEL.x - 7 + side * 3.6;
+    const z = CHAPEL.z + 8;
     place(scene, ['props', 'stone_wall'], x, z, Math.PI / 2, 1.2); // plinth
     const golem = cloneModel('golem');
     if (golem === null) continue;
     golem.position.set(x, 0.95, z);
-    golem.lookAt(0, 0.95, 0);
+    golem.lookAt(0, 0.95, -30);
     golem.scale.multiplyScalar(1.15);
-    scene.add(golem);
+    addToChunk(scene, golem);
   }
 }
 
@@ -578,8 +582,17 @@ function placeWisps(scene: THREE.Scene): void {
   });
   WISP_SPOTS.forEach(([x, z], i) => {
     const orb = new THREE.Mesh(orbGeo, orbMat);
-    const light = new THREE.PointLight(WISP_COLOR, 2.2, 5, 2);
-    scene.add(orb, light);
+    orb.position.set(x, 1, z);
+    addToChunk(scene, orb);
+    const light = addLightSource({
+      x,
+      y: 1,
+      z,
+      color: WISP_COLOR,
+      intensity: 2.2,
+      distance: 5,
+      kind: 'wisp',
+    });
     _layout.wisps.push({ orb, light, x, z, phase: i * 1.7 });
   });
 }
@@ -594,7 +607,8 @@ function placeStatues(scene: THREE.Scene): void {
     statue.position.set(x, lift, z);
     statue.rotation.y = yaw;
     statue.rotation.z = i % 3 === 2 ? 0.06 : 0; // one or two have started to lean
-    scene.add(statue);
+    addToChunk(scene, statue);
+    addCollider(x, z, 0.7);
   });
 }
 
@@ -610,16 +624,17 @@ function placeRouletteSet(scene: THREE.Scene): void {
   place(scene, ['roulette', 'broken_tomb_d'], 6.5, -21.5, -0.5, 0.5);
 
   // Crypt yards beyond the fence
-  for (const [name, a, r] of CRYPT_YARDS) {
-    place(scene, ['roulette', name], Math.sin(a) * r, -Math.cos(a) * r, -a, 0.55);
+  for (const [name, x, z] of CRYPT_YARDS) {
+    place(scene, ['roulette', name], x, z, rand() * Math.PI * 2, 0.55);
   }
 
-  // Upright coffins flank the chapel door; one lies open by the altar
+  // Upright coffins flank the chapel; one lies open by the altar
   for (const side of [-1, 1]) {
-    place(scene, ['roulette', 'dracula_coffin'], side * 6.5, CHAPEL_Z + 2.5, side * -0.3, 0.42);
+    const cx = CHAPEL.x - 6 + side * 4;
+    place(scene, ['roulette', 'dracula_coffin'], cx, CHAPEL.z + 5, side * -0.3, 0.42);
   }
-  place(scene, ['roulette', 'open_coffin'], -2.6, ALTAR_Z + 1.4, 0.4, 0.75);
-  place(scene, ['roulette', 'candles'], 0, ALTAR_Z + 0.2, 0, 0.22);
+  place(scene, ['roulette', 'open_coffin'], ALTAR.x - 2.6, ALTAR.z + 1.4, 0.4, 0.75);
+  place(scene, ['roulette', 'candles'], ALTAR.x, ALTAR.z + 0.2, 0, 0.22);
 
   // Spiders on the stones, the path and the sarcophagi
   const spiders: ReadonlyArray<readonly [number, number]> = [
@@ -654,8 +669,8 @@ function placePumpkins(scene: THREE.Scene): void {
     [9.8, -10.6],
     [-12.4, -4.8],
     [12.8, -2.1],
-    [1.3, ALTAR_Z + 2.4],
-    [-1.3, ALTAR_Z + 2.4],
+    [ALTAR.x + 1.3, ALTAR.z + 2.4],
+    [ALTAR.x - 1.3, ALTAR.z + 2.4],
     [-2.3, FENCE_RADIUS + 2.2], // flanking the main gate, outside — the first thing you see
     [2.3, FENCE_RADIUS + 2.2],
     [16.2, -4.4],
@@ -667,12 +682,17 @@ function placePumpkins(scene: THREE.Scene): void {
     p.lookAt(0, 0, 0); // grinning at you
     p.rotation.y += (rand() - 0.5) * 0.6;
     p.scale.multiplyScalar(0.8 + rand() * 0.6);
-    scene.add(p);
+    addToChunk(scene, p);
     if (i < 4 || i === 14 || i === 15) {
-      const glow = new THREE.PointLight(0xff7a1a, 1.6, 3.2, 2);
-      glow.position.set(x, 0.35, z);
-      scene.add(glow);
-      _layout.candleLights.push(glow);
+      addLightSource({
+        x,
+        y: 0.35,
+        z,
+        color: 0xff7a1a,
+        intensity: 1.6,
+        distance: 3.2,
+        kind: 'candle',
+      });
     }
   });
 
@@ -686,7 +706,7 @@ function placePumpkins(scene: THREE.Scene): void {
     p.lookAt(0, top.y, 0);
     p.rotation.y += (rand() - 0.5) * 0.8;
     p.scale.multiplyScalar(0.7 + rand() * 0.35);
-    scene.add(p);
+    addToChunk(scene, p);
   }
 
   // A few huge rotting pumpkins
@@ -701,51 +721,91 @@ function placePumpkins(scene: THREE.Scene): void {
 
 /** Called every frame by the scene: lamps gutter, the altar pulses, wisps drift. */
 export function animateLayout(t: number): void {
-  for (let i = 0; i < _layout.lampLights.length; i++) {
-    const lamp = _layout.lampLights[i];
-    if (lamp === undefined) continue;
-    const dip = Math.sin(t * 0.7 + i * 2.1) > 0.93 ? 0.25 : 1; // occasional near-blackout
-    lamp.intensity = 7 * dip * (0.85 + Math.sin(t * (9 + i)) * 0.08 + Math.sin(t * 23 + i) * 0.05);
-  }
-  for (let i = 0; i < _layout.candleLights.length; i++) {
-    const c = _layout.candleLights[i];
-    if (c !== undefined)
-      c.intensity = 1.6 * (0.8 + Math.sin(t * 11 + i * 3) * 0.12 + Math.sin(t * 27 + i) * 0.08);
-  }
-  for (const light of _layout.altarLights) {
-    // Lub-dub heartbeat
-    const beat =
-      Math.max(0, Math.sin(t * 5.2)) ** 6 + Math.max(0, Math.sin(t * 5.2 - 0.9)) ** 8 * 0.6;
-    light.intensity = 6 + beat * 9;
-  }
   for (const w of _layout.wisps) {
     const x = w.x + Math.sin(t * 0.37 + w.phase) * 1.4;
     const z = w.z + Math.cos(t * 0.29 + w.phase * 1.3) * 1.1;
     const y = 0.9 + Math.sin(t * 1.1 + w.phase) * 0.35;
     w.orb.position.set(x, y, z);
-    w.light.position.set(x, y, z);
-    w.light.intensity = 2.2 * (0.7 + Math.sin(t * 6 + w.phase) * 0.3);
+    w.light.x = x;
+    w.light.y = y;
+    w.light.z = z;
   }
 }
 
-function placeSetPiece(
+const _wispGeo = new THREE.SphereGeometry(0.07, 10, 10);
+const _wispMat = new THREE.MeshBasicMaterial({
+  color: new THREE.Color(0x5dffb0).multiplyScalar(4),
+  fog: false,
+});
+
+/** Register a wisp somewhere along the way (used by the route builder). */
+export function addWisp(scene: THREE.Scene, x: number, z: number): void {
+  const orb = new THREE.Mesh(_wispGeo, _wispMat);
+  orb.position.set(x, 1, z);
+  addToChunk(scene, orb);
+  const light = addLightSource({
+    x,
+    y: 1,
+    z,
+    color: WISP_COLOR,
+    intensity: 2.2,
+    distance: 5,
+    kind: 'wisp',
+  });
+  _layout.wisps.push({ orb, light, x, z, phase: Math.random() * 10 });
+}
+
+/** A single big model. Faces `face` when yaw is null. Solid within `solidRadius`. */
+export function placeSetPiece(
   scene: THREE.Scene,
   key: 'chapel' | 'entrance' | 'altar' | 'statue' | 'pumpkin',
   x: number,
   z: number,
   yaw: number | null,
-): void {
+  face: Point | null,
+  solidRadius: number,
+): THREE.Object3D | null {
   const obj = cloneModel(key);
-  if (obj === null) return;
+  if (obj === null) return null;
   obj.position.set(x, 0, z);
-  if (yaw === null) obj.lookAt(0, 0, 0);
-  else obj.rotation.y = yaw;
-  scene.add(obj);
+  if (yaw === null && face !== null) obj.lookAt(face.x, 0, face.z);
+  else obj.rotation.y = yaw ?? 0;
+  addToChunk(scene, obj);
+  if (solidRadius > 0) addCollider(x, z, solidRadius);
+  return obj;
 }
 
 // ── Helpers ────────────────────────────────────────────────────────────────
 
-function place(
+/** Things you can walk over or through: no collider. */
+const NOT_SOLID = new Set([
+  'grave_mound',
+  'Graund_grave',
+  'Grave_Ground_1',
+  'Grave_Ground_2',
+  'paving',
+  'skull',
+  'brick',
+  'rock',
+  'spider',
+  'candles',
+  'big_pumpkin',
+  'cow_skeleton',
+  'Old_Fence',
+  'Fence_LP',
+  'fence_low',
+  'Old_Cemetery_Gate_Open',
+  'open_coffin',
+]);
+/** Thin props whose bounding box overstates their solid footprint (radius before scale). */
+const SOLID_RADIUS: Readonly<Record<string, number>> = {
+  tree: 0.55,
+  street_lamp: 0.25,
+  stone_bar: 0.2,
+};
+
+/** Place one kit prop in the world: chunked for culling, and solid unless walk-over. */
+export function place(
   scene: THREE.Scene,
   [kit, name]: Prop,
   x: number,
@@ -755,20 +815,30 @@ function place(
 ): THREE.Object3D | null {
   const obj = cloneProp(kit, name);
   if (obj === null) return null;
+  const k = scale * (PROP_SCALE[name] ?? 1);
   obj.position.set(x, 0, z);
   obj.rotation.y = yaw;
-  obj.scale.setScalar(scale * (PROP_SCALE[name] ?? 1));
-  scene.add(obj);
+  obj.scale.setScalar(k);
+  addToChunk(scene, obj);
+  if (!NOT_SOLID.has(name)) {
+    const fixed = SOLID_RADIUS[name];
+    if (fixed !== undefined) {
+      addCollider(x, z, fixed * k);
+    } else {
+      propSize(kit, name, _size);
+      addCollider(x, z, Math.min(1.8, (Math.max(_size.x, _size.z) * k) / 2) * 0.8);
+    }
+  }
   return obj;
 }
 
-function pick<T>(list: readonly T[]): T {
+export function pick<T>(list: readonly T[]): T {
   const item = list[Math.floor(rand() * list.length)];
   if (item === undefined) throw new Error('pick() on empty list');
   return item;
 }
 
-function rand(): number {
+export function rand(): number {
   return _rand();
 }
 

@@ -1,19 +1,17 @@
 /**
  * src/ui/hud.ts
- * Minimal heads-up display: wards, eye state, fear, lantern fuel, spell
- * captions, the boss countdown ring, and the win/defeat line.
+ * Minimal heads-up display: where you are, eye state, fear, lantern fuel,
+ * spell captions, what the mic heard, and the boss's dawn meter.
  * Reads GameState only. DOM is touched only when a displayed value changes.
  */
 
 import './hud.css';
 import type { GameState, FizzleReason } from '../game/stateMachine';
 import { SPELLS } from '../config/spells';
-import {
-  TOTAL_WARDS,
-  FEAR_MAX,
-  LANTERN_FUEL_MAX,
-  BOSS_STARE_DURATION_MS,
-} from '../config/constants';
+import { FEAR_MAX, LANTERN_FUEL_MAX } from '../config/constants';
+import { BOSS_HOLD_MS } from '../game/bossFight';
+import { ZONES } from '../game/world';
+import type { ZoneId } from '../game/world';
 
 const BLINK_FLASH_MS = 180;
 const PANIC_FEAR = 60;
@@ -22,12 +20,13 @@ const RING_LENGTH = 2 * Math.PI * RING_RADIUS;
 
 interface Hud {
   root: HTMLElement;
-  wards: HTMLElement[];
+  zone: HTMLElement;
   eye: HTMLElement;
   fear: HTMLElement;
   fearFill: HTMLElement;
   fuelFill: HTMLElement;
   caption: HTMLElement;
+  heard: HTMLElement;
   boss: HTMLElement;
   bossRing: SVGCircleElement;
   bossSecs: HTMLElement;
@@ -36,7 +35,7 @@ interface Hud {
 
 /** Last values written to the DOM — skip writes when nothing changed. */
 const last = {
-  wards: -1,
+  zone: '',
   eye: '',
   fear: -1,
   panic: false,
@@ -55,9 +54,7 @@ let _hud: Hud | null = null;
 
 export function initHud(root: HTMLElement): () => void {
   root.innerHTML = `
-    <div class="hud-wards" aria-label="Wards sealed">
-      ${'<span class="hud-ward">⬡</span>'.repeat(TOTAL_WARDS)}
-    </div>
+    <div class="hud-zone" aria-live="polite"></div>
 
     <div class="hud-eye" data-eye="open" aria-hidden="true">
       <svg class="eye-open" viewBox="0 0 56 30">
@@ -85,6 +82,7 @@ export function initHud(root: HTMLElement): () => void {
     </div>
 
     <div class="hud-caption" role="status" aria-live="polite"></div>
+    <div class="hud-heard" aria-live="polite"></div>
 
     <div class="hud-boss" aria-live="polite">
       <svg viewBox="0 0 84 84">
@@ -93,19 +91,20 @@ export function initHud(root: HTMLElement): () => void {
           stroke-dasharray="${RING_LENGTH}" stroke-dashoffset="0" />
       </svg>
       <div class="hud-boss-secs"></div>
-      <div class="hud-boss-shield">WARD SHIELD INTACT</div>
+      <div class="hud-boss-shield"></div>
     </div>
 
   `;
 
   _hud = {
     root,
-    wards: Array.from(root.querySelectorAll<HTMLElement>('.hud-ward')),
+    zone: query(root, '.hud-zone'),
     eye: query(root, '.hud-eye'),
     fear: query(root, '.hud-fear'),
     fearFill: query(root, '.hud-fear-fill'),
     fuelFill: query(root, '.hud-fuel-fill'),
     caption: query(root, '.hud-caption'),
+    heard: query(root, '.hud-heard'),
     boss: query(root, '.hud-boss'),
     bossRing: queryRing(root),
     bossSecs: query(root, '.hud-boss-secs'),
@@ -135,10 +134,15 @@ export function updateHud(state: GameState): void {
     last.hidden = hidden;
   }
 
-  // Wards
-  if (state.wardsSealed !== last.wards) {
-    h.wards.forEach((el, i) => el.classList.toggle('sealed', i < state.wardsSealed));
-    last.wards = state.wardsSealed;
+  // Where you are — announced as you enter each part of the graveyard
+  const zone =
+    state.phase === 'BOSS' || state.phase === 'TRAPPED' ? 'The Altar' : zoneName(state.zone);
+  if (zone !== last.zone) {
+    h.zone.textContent = zone;
+    h.zone.classList.remove('arrive');
+    void h.zone.offsetWidth; // restart the fade
+    if (zone !== '') h.zone.classList.add('arrive');
+    last.zone = zone;
   }
 
   // Eye state — brief closed flash on every blink
@@ -221,28 +225,34 @@ function updateBoss(h: Hud, state: GameState): void {
     last.bossSecs = secs;
   }
 
-  // Ring empties as the stare holds; quantised to avoid a write every frame
-  const ring = Math.round((1 - state.bossTimerRemaining / BOSS_STARE_DURATION_MS) * 200);
+  // The dawn meter: the ring empties as you hold its gaze; quantised to avoid a write every frame
+  const ring = Math.round((1 - state.bossTimerRemaining / BOSS_HOLD_MS) * 200);
   if (ring !== last.bossRing) {
     h.bossRing.setAttribute('stroke-dashoffset', String((ring / 200) * RING_LENGTH));
     last.bossRing = ring;
   }
 
-  const rising = state.bossTimerStart !== null && Date.now() < state.bossTimerStart;
+  const now = Date.now();
+  const rising = state.bossTimerStart !== null && now < state.bossTimerStart;
+  const close = state.bossDistance < 5;
   const shield = rising
-    ? 'HE RISES — HOLD HIS GAZE'
-    : state.bossBlinkCount > 0
-      ? 'SHIELD BROKEN — DO NOT BLINK'
-      : 'WARD SHIELD INTACT';
+    ? 'IT RISES — DO NOT LOOK AWAY'
+    : close
+      ? 'IT IS ON YOU — DO NOT BLINK'
+      : 'HOLD IT IN YOUR GAZE UNTIL DAWN';
   if (shield !== last.bossShield) {
     h.bossShield.textContent = shield;
-    h.bossShield.classList.toggle('broken', state.bossBlinkCount > 0);
+    h.bossShield.classList.toggle('broken', close);
     last.bossShield = shield;
   }
 }
 
+function zoneName(id: ZoneId | null): string {
+  return ZONES.find((z) => z.id === id)?.name ?? '';
+}
+
 function resetCache(): void {
-  last.wards = -1;
+  last.zone = '';
   last.eye = '';
   last.fear = -1;
   last.panic = false;
@@ -267,4 +277,23 @@ function queryRing(root: HTMLElement): SVGCircleElement {
   const el = root.querySelector<SVGCircleElement>('.hud-boss-ring');
   if (el === null) throw new Error('HUD element missing: .hud-boss-ring');
   return el;
+}
+
+let _heardTimer = 0;
+
+/**
+ * Show what the microphone heard, so the player knows their voice is reaching
+ * the game. Interim words appear faint; a final phrase that matched no spell
+ * lingers a moment longer.
+ */
+export function showHeard(transcript: string, isFinal: boolean, matched: boolean): void {
+  if (_hud === null) return;
+  const el = _hud.heard;
+  const words = transcript.trim();
+  if (words === '') return;
+  el.textContent = isFinal && !matched ? `“${words}” — nothing stirs` : `“${words}”`;
+  el.classList.toggle('final', isFinal);
+  el.classList.add('show');
+  window.clearTimeout(_heardTimer);
+  _heardTimer = window.setTimeout(() => el.classList.remove('show'), isFinal ? 2600 : 1600);
 }

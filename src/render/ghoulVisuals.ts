@@ -3,9 +3,13 @@
  * Keeps one scene object per ghoul in GameState. Ghouls never tween — their
  * position is set straight from state, so a blink makes them *jump*.
  *
- *   WEEPING_STONE → gravestone golem or shadow stalker (green eyes, crimson outline in Grave Sight)
- *   HOLLOW_DECOY  → same bodies          (flickering eyes, vanishes in Grave Sight)
- *   WHISPER_HOUND → monster spider       (sickly yellow eyes, always crawling)
+ *   WEEPING_STONE → gravestone golem   (green eyes, crimson outline in Grave Sight)
+ *   HOLLOW_DECOY  → gravestone golem   (flickering eyes, vanishes in Grave Sight)
+ *   CRAWLER       → shadow stalker     (its own red eyes)
+ *   WHISPER_HOUND → monster spider     (sickly yellow eyes, always crawling)
+ *   WAILING_GHOST → the bloodied girl  (her own face)
+ *
+ * Positions are world coordinates; awake creatures turn to face the player.
  *
  * All materials and geometries are shared and created once — the per-frame
  * path only swaps material references and sets numbers.
@@ -14,10 +18,10 @@
 import * as THREE from 'three';
 import type { GameState } from '../game/stateMachine';
 import type { GhoulArchetype, GhoulState } from '../game/ghoulAI';
-import { cloneModel, hasModel, modelAnimations } from './models';
+import { cloneModel, hasModel, loopClips } from './models';
 import { addToOutline, removeFromOutline } from './postprocessing';
 
-type BodyKey = 'golem' | 'stalker' | 'spider';
+type BodyKey = 'golem' | 'stalker' | 'spider' | 'ghost';
 
 // ── Tuning: where the glowing eyes sit on each body (metres) ──────────────
 // Adjust if the eyes float off a model's face.
@@ -31,13 +35,18 @@ const EYES_BY_MODEL: Record<BodyKey, EyeLayout> = {
   golem: { y: 1.95, z: 0.32, spread: 0.12 },
   stalker: { y: 2.12, z: 0.24, spread: 0.08 },
   spider: { y: 0.95, z: 0.55, spread: 0.1 },
+  ghost: { y: 1.9, z: 0.2, spread: 0.08 },
 };
+/** Beyond this, a creature is lost in the fog — skip drawing it. */
+const DRAW_DISTANCE = 55;
 
 interface GhoulVisual {
   readonly root: THREE.Group;
   readonly bodyKey: BodyKey;
   body: THREE.Object3D;
   mixer: THREE.AnimationMixer | null;
+  /** Head bone of a rigged body; eyes follow it each frame. */
+  headBone: THREE.Object3D | null;
   usingModel: boolean;
   readonly eyeL: THREE.Mesh;
   readonly eyeR: THREE.Mesh;
@@ -96,8 +105,9 @@ export function syncGhoulVisuals(state: GameState, t: number, delta: number): vo
   const s = _s;
   s.frame += 1;
   const now = Date.now();
-  const hideAll = state.phase === 'BOSS' || state.phase === 'WIN';
-  const revealing = state.revealUntil > now;
+  const hideAll = state.phase === 'WIN';
+  const px = state.player.x;
+  const pz = state.player.z;
 
   updateSharedMaterials(s, t);
 
@@ -114,21 +124,15 @@ export function syncGhoulVisuals(state: GameState, t: number, delta: number): vo
     v.mixer?.update(gh.stunnedUntil > now ? 0 : delta);
 
     // Position jumps — no lerp, by design.
-    v.root.position.set(
-      Math.sin(gh.angleFromPlayer) * gh.distance,
-      0,
-      -Math.cos(gh.angleFromPlayer) * gh.distance,
-    );
-    v.root.lookAt(0, 0, 0);
-
+    const far = Math.hypot(gh.x - px, gh.z - pz) > DRAW_DISTANCE;
+    v.root.visible =
+      !hideAll && !far && !(state.graveSightActive && gh.archetype === 'HOLLOW_DECOY');
+    if (!v.root.visible) continue;
+    v.root.position.set(gh.x, 0, gh.z);
+    // Asleep, they stand like statues where they were laid. Awake, they face you.
+    if (gh.awake) v.root.lookAt(px, 0, pz);
+    if (v.headBone !== null) trackHead(v, v.headBone);
     applyLook(s, v, gh, state.graveSightActive, now);
-    v.root.visible = !hideAll && !(state.graveSightActive && gh.archetype === 'HOLLOW_DECOY');
-
-    v.rune.visible = gh.isSignalBearer && (state.graveSightActive || revealing);
-    if (v.rune.visible) {
-      v.rune.rotation.y = t * 1.5;
-      v.rune.position.y = runeHeight(v) + Math.sin(t * 2.4) * 0.06;
-    }
   }
 
   // Remove visuals whose ghoul is gone (banished, sealed, or wave cleared).
@@ -163,21 +167,42 @@ export function disposeGhoulVisuals(): void {
 
 /** Hounds are spiders; stones and decoys alternate golem / stalker by id. */
 function bodyKeyFor(gh: GhoulState): BodyKey {
-  if (gh.archetype === 'WHISPER_HOUND') return 'spider';
-  const n = parseInt(gh.id.replace(/\D/g, ''), 10);
-  return Number.isNaN(n) || n % 2 !== 0 ? 'golem' : 'stalker';
+  switch (gh.archetype) {
+    case 'WHISPER_HOUND':
+      return 'spider';
+    case 'CRAWLER':
+      return 'stalker';
+    case 'WAILING_GHOST':
+      return 'ghost';
+    case 'WEEPING_STONE':
+    case 'HOLLOW_DECOY': // decoys are golems too: their tell is a flicker in the eyes
+      return 'golem';
+  }
 }
 
 /** Start the body's crawl/idle loop, if the model has one. */
+/** Loop the model's chosen clips together (e.g. the spider's legs *and* body). */
 function startAnimation(key: BodyKey, body: THREE.Object3D): THREE.AnimationMixer | null {
-  const clips = modelAnimations(key);
-  const clip = clips.find((c) => /mixamo/i.test(c.name)) ?? clips[0];
-  if (clip === undefined) return null;
+  const clips = loopClips(key);
+  if (clips.length === 0) return null;
   const mixer = new THREE.AnimationMixer(body);
-  const action = mixer.clipAction(clip);
-  action.time = Math.random() * clip.duration; // desync the pack
-  action.play();
+  const offset = Math.random(); // desync the pack
+  for (const clip of clips) {
+    const action = mixer.clipAction(clip);
+    action.time = offset * clip.duration;
+    action.play();
+  }
   return mixer;
+}
+
+/** Rigged bodies carry their eyes on the head bone, so they stay on the face as it moves. */
+function findHeadBone(body: THREE.Object3D): THREE.Object3D | null {
+  let head: THREE.Object3D | null = null;
+  body.traverse((o) => {
+    if (head === null && (o as THREE.Bone).isBone && /mixamorig.?Head(_\d+)?$/i.test(o.name))
+      head = o;
+  });
+  return head;
 }
 
 function createVisual(s: Shared, gh: GhoulState): GhoulVisual {
@@ -198,6 +223,7 @@ function createVisual(s: Shared, gh: GhoulState): GhoulVisual {
     bodyKey,
     body,
     mixer: model === null ? null : startAnimation(bodyKey, model),
+    headBone: model === null ? null : findHeadBone(model),
     usingModel: model !== null,
     eyeL,
     eyeR,
@@ -222,6 +248,7 @@ function upgradeToModel(v: GhoulVisual): void {
   v.body = model;
   v.root.add(model);
   v.mixer = startAnimation(v.bodyKey, model);
+  v.headBone = findHeadBone(model);
   v.usingModel = true;
   if (v.isThreat) addToOutline(model);
   placeEyes(v);
@@ -232,6 +259,10 @@ function eyeLayout(v: GhoulVisual): EyeLayout {
 }
 
 function placeEyes(v: GhoulVisual): void {
+  // The stalker model has its own glowing red eyes — ours would float inside it.
+  const ownEyes = v.usingModel && (v.bodyKey === 'stalker' || v.bodyKey === 'ghost');
+  v.eyeL.visible = !ownEyes;
+  v.eyeR.visible = !ownEyes;
   const e = eyeLayout(v);
   v.eyeL.position.set(-e.spread, e.y, e.z);
   v.eyeR.position.set(e.spread, e.y, e.z);
@@ -298,4 +329,18 @@ function buildFallbackBody(): THREE.Group {
     c.castShadow = true;
   });
   return g;
+}
+
+const _head = new THREE.Vector3();
+const HEAD_EYE_FORWARD = 0.14; // eyes sit this far in front of the head bone (m)
+const HEAD_EYE_SPREAD = 0.06;
+
+/** Put the eyes on the animated head bone (in the ghoul root's space). */
+function trackHead(v: GhoulVisual, head: THREE.Object3D): void {
+  v.root.updateMatrixWorld(true);
+  head.getWorldPosition(_head);
+  v.root.worldToLocal(_head);
+  v.eyeL.position.set(_head.x - HEAD_EYE_SPREAD, _head.y, _head.z + HEAD_EYE_FORWARD);
+  v.eyeR.position.set(_head.x + HEAD_EYE_SPREAD, _head.y, _head.z + HEAD_EYE_FORWARD);
+  v.rune.position.set(_head.x, _head.y + 0.55, _head.z);
 }

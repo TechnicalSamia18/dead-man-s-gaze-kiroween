@@ -78,11 +78,31 @@
 - Dev shortcuts: `?skip`, `?wave=N`, `?boss`.
 - New `GameState` fields for tests: `bossSurgeAt`, `spellFizzle`, `spellFizzleAt`, `shouting`, `endedAt`, `defeatCause`. `tickGhouls()` now takes `(ghouls, dt, headYaw, eyesClosed, now)`.
 
+## ✅ Stage 3b — Free-roam exploration (Dec 1–2)
+
+Design change agreed with Samia: the player walks the graveyard; the altar is hidden deep inside; the boss waits there.
+
+- **Controls** (`src/ui/movementKeys.ts`): ↑/↓ walk, ←/→ step sideways, **A/D turn**. The keyboard no longer emits `HEAD_YAW` (removed from `keyboardFallback.ts`); the webcam head turn is a glance on top of the body heading. **Person A:** heads-up — `keyboardFallback.ts` changed.
+- **The map** (`src/game/world.ts`, pure data): the starting ring, then one winding way north ~210 m through six zones — The Old Rows → The Broken Chapel → The Devil's Roulette → The Dead Wood → The Crypt Yards → The Altar. `isWalkable()` + prop colliders (`addCollider`) keep you on the ground; the ring fence is a wall except at the north gate.
+- **Player** (`src/game/player.ts`): heading + position, walking/turning/sliding collision. Gaze = heading + head yaw.
+- **Creatures** (`src/game/ghoulAI.ts`, rewritten in world coordinates): asleep where buried until you come near (`WAKE_RADIUS`).
+  - WEEPING_STONE (golem): steps toward you every blink (even while gazed — fixes the old bug); frozen in gaze; creeps when you look away.
+  - CRAWLER (stalker): rushes you whenever it's out of your gaze; lunges on blink.
+  - WHISPER_HOUND (spider): hunts by sound; prowls when you're blind or terrified; SILENCE stops it.
+  - WAILING_GHOST (bloodied girl): each blink she reappears closer, right in front of you; her touch = +35 fear, she returns to her grave. Cannot kill.
+  - HOLLOW_DECOY: shrieks and dissolves when it reaches you (+25 fear). Cannot kill.
+  - Spells: BEGONE hurls back the nearest gazed creature (ghost → home, decoy → gone); IGNITE stuns within 12 m; REST lays a stunned creature to rest for good; SILENCE; REVEAL.
+- **Altar trap + boss** (`src/game/bossFight.ts`, rewritten): step within 10 m of the altar → `TRAPPED`: your body walks itself to the stone, slabs rise to seal the clearing → a **giant stalker** rises. Held in your gaze it freezes and the dawn meter fills (15 s total); look away / close your eyes and it circles to your back and closes in; every blink it lunges; at ⅓ and ⅔ it summons crawlers behind you; IGNITE/BEGONE drive it back. Meter full → WIN.
+- **Inner voice** (`src/ui/monologue.ts`): first-time lines on entering zones, first wake of each creature, first blink that moves something, ghost, trap ("My legs are moving on their own!"), boss.
+- **Rendering for a big world**: `worldChunks.ts` (32 m chunks culled beyond 80 m), `lightPool.ts` (8 real lights serve every lamp/candle/wisp), moon shadows follow the player, `graveyardRoute.ts` builds the way north (paving, two-rank dead forest, two rows of graves, set dressing every few metres, lamps — some dead), `altarTrap.ts` (rising slabs), `warden.ts` (giant stalker boss + the Watcher by the chapel who vanishes when you get close).
+- HUD: place name top-left (replaces ward runes); boss dawn meter moved top-left so it never covers the boss.
+- Tests: `tests/freeRoam.test.ts` + `tests/bossFight.test.ts` replace `stage3Rules.test.ts` (walking, collision property, every creature, spells, trap, boss incl. property tests).
+- Dev shortcuts: `?skip`, `?skip&at=x,z,heading`, `?altar`, `?boss`, `?poster`, `?lineup`.
+
 ## 🔜 Next Up
 
-- [ ] Tune each model's `yaw` and eye positions in `src/render/models.ts` / `ghoulVisuals.ts` after playtesting
-- [ ] `src/audio/audioEngine.ts` — **Person A is building this**; fold in `sfx.ts` and `stateSounds.ts`
-- [ ] Stage 4 tests (**Person A**): `tests/ghoulAI.test.ts`, `tests/fearSystem.test.ts`, `tests/stateMachine.test.ts`, `tests/bossFight.test.ts`
+- [ ] Playtest the walk end to end and tune: wake radii, crawler speed, boss hold time, route density / frame rate
+- [ ] `src/audio/audioEngine.ts` — **Person A is building this**; fold in `sfx.ts` and `stateSounds.ts` (+ footsteps, ghost scream, crawler skitter)
 - [ ] Stage 5: cross-laptop test, deploy (static), demo video, Devpost write-up
 
 ---

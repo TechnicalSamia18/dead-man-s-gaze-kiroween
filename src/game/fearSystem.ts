@@ -102,5 +102,10 @@ function clamp(value: number, min: number, max: number): number {
 
 function nearestDistance(state: GameState): number {
   if (state.ghouls.length === 0) return Infinity;
-  return Math.min(...state.ghouls.map((g) => g.distance));
+  // Only things that are awake and hunting count — the sleeping dead are just stone.
+  let best = Infinity;
+  for (const g of state.ghouls) {
+    if (g.awake) best = Math.min(best, Math.hypot(g.x - state.player.x, g.z - state.player.z));
+  }
+  return best;
 }

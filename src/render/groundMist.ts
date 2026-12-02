@@ -90,9 +90,18 @@ export function initGroundMist(scene: THREE.Scene): void {
   }
 }
 
-export function updateGroundMist(graveSight: boolean, t: number, delta: number): void {
+/** The mist travels with you (px, pz): its clear centre is always your lantern circle. */
+export function updateGroundMist(
+  graveSight: boolean,
+  t: number,
+  delta: number,
+  px: number,
+  pz: number,
+): void {
   const color = graveSight ? SIGHT_COLOR : MIST_COLOR;
   for (const s of _sheets) {
+    s.mesh.position.x = px;
+    s.mesh.position.z = pz;
     s.mesh.rotation.y += s.spin * delta;
     s.mat.color.setHex(color);
     // Slow breathing so the mist never looks painted on
@@ -102,9 +111,9 @@ export function updateGroundMist(graveSight: boolean, t: number, delta: number):
   for (const w of _wisps) {
     const a = w.angle + Math.sin(t * 0.05 + w.phase) * 0.15;
     w.sprite.position.set(
-      Math.sin(a) * w.radius,
+      px + Math.sin(a) * w.radius,
       0.3 + Math.sin(t * 0.3 + w.phase) * 0.1,
-      -Math.cos(a) * w.radius,
+      pz - Math.cos(a) * w.radius,
     );
   }
 }

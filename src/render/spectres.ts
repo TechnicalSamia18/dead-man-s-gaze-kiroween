@@ -85,8 +85,12 @@ export function updateSpectres(state: GameState, t: number, delta: number): void
     // Drift sideways along the arc, bobbing like something underwater.
     s.angle += s.speed * delta;
     const bob = Math.sin(local * 1.3) * 0.12;
-    s.root.position.set(Math.sin(s.angle) * s.radius, 0.15 + bob, -Math.cos(s.angle) * s.radius);
-    s.root.lookAt(0, s.root.position.y, 0);
+    // Around wherever you are, mostly ahead of where you face.
+    const a = s.angle + state.player.heading;
+    const px = state.player.x;
+    const pz = state.player.z;
+    s.root.position.set(px + Math.sin(a) * s.radius, 0.15 + bob, pz - Math.cos(a) * s.radius);
+    s.root.lookAt(px, s.root.position.y, pz);
 
     // Fade envelope across the cycle: in, hold, out, gone.
     const p = (local % CYCLE_S) / CYCLE_S;

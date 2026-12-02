@@ -26,6 +26,11 @@ interface ModelSpec {
   readonly yaw?: number;
   /** Darken albedo (0–1) so clean stock textures read as old, wet, moss-dark stone. */
   readonly grime?: number;
+  /**
+   * Animation clips to loop (substring match on clip name). Omit to play none.
+   * Some models ship clips that walk the root away — those must be left out.
+   */
+  readonly loop?: readonly string[];
 }
 
 const BASE = '/assets/models/';
@@ -33,13 +38,20 @@ const BASE = '/assets/models/';
 // If a creature turns up facing away from the player, set its yaw to Math.PI.
 const SPECS: Record<ModelKey, ModelSpec> = {
   golem: { url: `${BASE}gravestone_golem.glb`, height: 2.3 },
-  stalker: { url: `${BASE}shadow_stalker.glb`, height: 2.4 },
-  spider: { url: `${BASE}monster_spider.glb`, height: 1.3 },
+  // Modelled facing +X: a quarter turn puts its head toward the player.
+  stalker: { url: `${BASE}shadow_stalker.glb`, height: 2.4, yaw: -Math.PI / 2 },
+  // Two rigs in one file: spider legs (Armature.001) + humanoid body (Armature.006).
+  // The third clip (Armature|mixamo) walks the model off into the distance.
+  spider: {
+    url: `${BASE}monster_spider.glb`,
+    height: 1.3,
+    loop: ['Armature.001Action', 'Armature.006'],
+  },
   ghost: { url: `${BASE}ghost.glb`, height: 2.1 },
   warden: { url: `${BASE}gravekeeper.glb`, height: 2.6 },
   chapel: { url: `${BASE}chapel_ruin.glb`, height: 13 },
   entrance: { url: `${BASE}graveyard_entrance.glb`, height: 5 },
-  altar: { url: `${BASE}sacrificial_altar.glb`, height: 1.25 },
+  altar: { url: `${BASE}sacrificial_altar.glb`, height: 1.9 },
   statue: { url: `${BASE}cemetery_statue.glb`, height: 2.9, grime: 0.75 },
   pumpkin: { url: `${BASE}halloween_pumpkin.glb`, height: 0.42 },
   roulette: { url: `${BASE}roulette_kit.glb`, grime: 0.8 },
@@ -74,7 +86,7 @@ export function loadAllModels(onLoaded: (key: ModelKey) => void): void {
     loader.load(
       spec.url,
       (gltf) => {
-        prepareMeshes(gltf.scene, spec.grime ?? 1);
+        prepareMeshes(gltf.scene, spec.grime ?? 1, CASTS_SHADOW.has(key));
         const root = spec.height === undefined ? gltf.scene : normalise(gltf.scene, spec.height);
         root.rotation.y = spec.yaw ?? 0;
         _loaded.set(key, { root, animations: gltf.animations });
@@ -100,6 +112,13 @@ export function cloneModel(key: ModelKey): THREE.Object3D | null {
 
 export function modelAnimations(key: ModelKey): readonly THREE.AnimationClip[] {
   return _loaded.get(key)?.animations ?? [];
+}
+
+/** The clips this model should loop in-game (see ModelSpec.loop). */
+export function loopClips(key: ModelKey): THREE.AnimationClip[] {
+  const wanted = SPECS[key].loop;
+  if (wanted === undefined) return [];
+  return modelAnimations(key).filter((c) => wanted.some((w) => c.name.includes(w)));
 }
 
 /** Names of the props inside a kit (its top-level nodes). */
@@ -130,14 +149,32 @@ export function propSize(kit: KitKey, name: string, target: THREE.Vector3): THRE
   return _box.getSize(target);
 }
 
+/**
+ * Only big silhouettes cast moon shadows: the shadow pass otherwise redraws the
+ * whole graveyard (Person A's performance audit, Dec 1: ~840 extra draw calls).
+ * Small kit props — graves, pumpkins, skulls, paving — only receive shadows.
+ */
+const CASTS_SHADOW: ReadonlySet<ModelKey> = new Set<ModelKey>([
+  'golem',
+  'stalker',
+  'spider',
+  'warden',
+  'chapel',
+  'entrance',
+  'altar',
+  'statue',
+  'arena',
+  'tree',
+]);
+
 // ── Internals ──────────────────────────────────────────────────────────────
 
-function prepareMeshes(root: THREE.Object3D, grime: number): void {
+function prepareMeshes(root: THREE.Object3D, grime: number, castShadow: boolean): void {
   const seen = new Set<THREE.Material>();
   root.traverse((child) => {
     const mesh = child as THREE.Mesh;
     if (!mesh.isMesh) return;
-    mesh.castShadow = true;
+    mesh.castShadow = castShadow;
     mesh.receiveShadow = true;
     if (grime < 1) {
       for (const m of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
