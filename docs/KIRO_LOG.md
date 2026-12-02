@@ -171,3 +171,105 @@ steering, MCP, property-based testing, powers.
 - Live test with the worker: calibration got only 13 open samples in the 2 s OPEN_EYES phase
   (minimum 10). Lengthened OPEN_EYES to 3 s; integration tests now run at 50 ms and 120 ms
   sample spacing and calibrate at both.
+
+## 2026-12-02 (spell-feedback spec)
+- Surface: Kiro IDE
+- Feature used: spec-driven development, property-based testing, Playwright MCP
+- What happened: the spec started by reading the existing HUD (`hud.ts`, `hud.css`, `main.ts`)
+  and the speech adapter, and described the current behaviour in the requirements'
+  introduction before proposing changes. That found that the "dev-only"
+  `setTranscriptListener` was a single slot already used by the game, so a second caller
+  would silently replace the first; it became a supported multi-listener `onSpeechHeard`.
+  The spec reused the existing `.hud-heard` element instead of adding a second caption
+  system, and kept Samia's `.hud-caption` and fizzle text unchanged.
+- Review decisions before running tasks: the whisper line tints the heard words instead of
+  showing the spell name (the name appears once, in `.hud-caption`); timings stay in
+  `whisperCaption.ts`; edits to Samia's files shown in full before applying.
+- Caught while working, not by tests:
+  - `#hud > * { transition: opacity 1.2s }` outranks a class rule, so the whisper's own fade
+    would never have applied; fixed with a `#hud > .hud-heard` rule.
+  - A screen-reader requirement (one announcement per utterance) needed its own pure
+    reducer: a spell is usually recognised on an interim result and the final result then
+    arrives marked `alreadyCast`, so the spell must be remembered until the final result.
+  - The Playwright network log showed MediaPipe POSTing telemetry to
+    `odml.pa.googleapis.com` at start-up (unrelated to this feature; noted in HANDOVER).
+- PBT: normalisation is clean, idempotent and keeps the newest words; latest result wins;
+  `alreadyCast` never changes the caption; matched captions have the same text as unmatched
+  ones; fade phase is monotone; the listener set is checked against a model of add/remove/
+  emit sequences. 242 tests in total (57 new).
+- Playwright: timings, tint, glow, hidden-phase fade, `pointer-events: none`, hint list from
+  the config, and the hidden live region checked with synthetic results. The browser's
+  real mic picked up room speech ("silence") through `onSpeechHeard`. The planned live-mic
+  run was skipped (laptop can't run the game reliably); a live check on Samia's machine is
+  listed in HANDOVER.
+- Screenshots: screenshots/2026-12-02-hud-spell-hints.png, -whisper-interim.png, -whisper-matched.png
+## 2026-12-02 (MediaPipe telemetry and CSP)
+- Surface: Kiro IDE, Playwright MCP
+- Found earlier in Playwright's network log: MediaPipe POSTs to `odml.pa.googleapis.com/v1/log`.
+  Reading `@mediapipe/tasks-vision` 1.2.3 showed an unconditional usage logger (`fetch`, Google
+  API key, flushed every 60 s) with no option to disable it.
+- Added a CSP `<meta>` to `index.html` and `sensors.html` (`connect-src 'self' blob: data:`,
+  `script-src 'self' 'wasm-unsafe-eval'`, `worker-src 'self'`, Google Fonts only for the
+  `?poster` styles). Verified with Playwright in dev and in the production build: the page
+  can't reach Google, all GLBs/styles/fonts load, speech still produces SPELL_SPOKEN (Web Speech
+  runs in the browser, outside page CSP), and the main-thread MediaPipe fallback has its
+  telemetry refused while detections continue.
+- Lesson: the meta CSP does not cover the vision Web Worker. A dedicated worker loaded from a
+  URL gets its policy from its own response headers, so the default worker path still sends
+  the telemetry. Verified by request logging, not assumed; the commit says so. Fix options are
+  in HANDOVER (fetch guard in the worker recommended).
+## 2026-12-02 (MediaPipe telemetry blocked in the worker)
+- Added `src/input/vision/fetchGuard.ts` (pure: `guardFetch`, `isAllowedUrl`, `requestUrl`,
+  `installFetchGuard`) and `installFetchGuard.ts`, imported first in `visionWorker.ts`. ES
+  imports are evaluated before the module body, so a guard in the worker's body could have
+  run after MediaPipe's modules were evaluated.
+- Tests (`tests/fetchGuard.test.ts`, 8): a cross-origin fetch is rejected without calling
+  fetch; same-origin, blob: and data: pass; Request objects are checked by URL; another port
+  or scheme counts as cross-origin; one warning per host; a property checks that fetch is only
+  ever called for allowed URLs. 250 tests in total.
+- Playwright, default worker path: in dev and in `vite preview`, no request to
+  `odml.pa.googleapis.com` in the network log, one guard warning, detections continue (55
+  results in 10 s counted inside the production worker), and the self-hosted WASM and model
+  load. A context-level request listener missed worker requests in the first baseline; the
+  MCP network log and counting inside the worker were the reliable checks.
+- README: replaced "No video or audio leaves your device" with a Privacy section. The old line
+  was wrong about audio, because Web Speech in Chrome/Edge sends speech to the vendor.
+## 2026-12-02 (telemetry on the main-thread fallback)
+- Question: should the fetch guard also wrap the page's `fetch` for the main-thread MediaPipe
+  fallback? Chose not to. The CSP `<meta>` already refuses the request there; re-verified with
+  Playwright (`?visionWorker=0`: CSP violation logged, 84 HEAD_YAW events in 10 s). A page-wide
+  wrapper would sit in front of the three.js loaders and Vite's requests for no extra
+  protection. The README now says which mechanism covers which path.
+## 2026-12-02 (head-yaw direction)
+- Live test (Samia's report, then Abdullah): turning the head left turned the view right.
+  Cause: `extractYaw` passed on MediaPipe's sign (`atan2(m[8], m[10])`), which is positive
+  for a head turned left on an unmirrored webcam, while the game's heading is positive to the
+  right. No spec, test or contract had defined the direction. Fixed by negating it in
+  `headYaw.ts`; a new test pins the convention (head turned right gives positive HEAD_YAW).
+  Confirmed live after the fix.
+- Lesson: the unit test checked the formula, not the meaning. A sign convention belongs in
+  the spec and in a test.
+## 2026-12-02 (how-to-play spec)
+- Surface: Kiro IDE, Playwright MCP
+- Feature used: spec-driven development, property-based testing
+- What happened: the spec's requirements open with every rule read from the code (state
+  machine, creatures, boss, fear, world, spells, constants, key listeners), then a table of
+  where Samia's docs and `spells.ts` disagree with the code. The code wins: a shout does not
+  strengthen a spell, and REST no longer "seals a ward". The guide builds every number from
+  imports and writes the three stale spell effects from the code, falling back to `effect` for
+  new spells.
+- Found while reading the code, before building: the title starts the game on any key or
+  click, so H would have started it. The guide takes input in the capture phase on `window`
+  while open.
+- Found in Playwright, not by tests: releasing the guide's listeners on the next tick would let
+  a held H close it and then start the game with key repeats (now ignores repeats and holds
+  input until key-up); a click on the backdrop moved focus out of the dialog (fixed).
+- Tests: the Keys test drives the real `keyboardFallback.ts` and `movementKeys.ts` listeners on
+  a stub `window` and fails if a bound key is missing from the guide (checked by removing
+  `KeyA`, which failed with `missing: ['KeyA']`). The privacy test reads the README through
+  Vite's `?raw` import and requires identical lines. Navigation has fast-check properties.
+  282 tests in total (31 new).
+- Playwright on the real title: H and the hint open the guide with 0 `getUserMedia` calls and
+  no events; Esc/H/Close close it; the next key or click begins the game.
+- Screenshots: screenshots/2026-12-02-title-howtoplay-hint.png, -howtoplay-1-goal.png to
+  -howtoplay-7-privacy.png, -howtoplay-from-title.png

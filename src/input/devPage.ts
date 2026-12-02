@@ -10,9 +10,8 @@ import { eventBus } from './events';
 import type { EventType, GameEvent } from './events';
 import { getLatestBlinkScore, startVision } from './vision/visionAdapter';
 import { getCalibrationPhase, getLastCalibrationResult, startCalibration } from './calibration/calibration';
-import { startVoice } from './voice/voiceController';
-import { setTranscriptListener } from './voice/speechAdapter';
-import type { HeardTranscript } from './voice/speechAdapter';
+import { onSpeechHeard, startVoice } from './voice/voiceController';
+import type { HeardTranscript } from './voice/voiceController';
 
 /** Max log lines kept in the DOM; HEAD_YAW (~30/s) and VOLUME (10/s) are chatty. */
 const MAX_LOG_ENTRIES = 500;
@@ -217,7 +216,7 @@ function showHeard(heard: HeardTranscript): void {
   lastHeardEl.dataset['match'] = heard.match !== null || heard.alreadyCast ? 'yes' : 'no';
   if (heard.isFinal) console.info(`[voice] heard "${heard.transcript.trim()}" → ${outcome}`);
 }
-setTranscriptListener(showHeard);
+onSpeechHeard(showHeard);
 
 // Clears the log and counts only; the Sensor status panel is kept on purpose.
 clearBtn.addEventListener('click', () => {

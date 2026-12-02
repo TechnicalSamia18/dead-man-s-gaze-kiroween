@@ -15,6 +15,7 @@ import { matchSpell } from './spellMatcher';
 import type { SpellMatch } from './spellMatcher';
 import { classifySpeechError, decideTransientRetry, updateTransientFailures } from './speechErrors';
 import type { SpeechState } from './voiceStartPlan';
+import { createListenerSet } from './listenerSet';
 
 // Minimal local typings: the Web Speech API is not reliably present in the
 // DOM lib, and webkitSpeechRecognition never is.
@@ -66,7 +67,7 @@ function cancelRetry(): void {
   pendingRetryMs = null;
 }
 
-// ── Dev-only transcript tap (not part of the eventBus contract) ──────────────
+// ── Heard-transcript tap (supported API; not part of the eventBus contract) ──
 
 /** One speech recognition result as heard, for tuning KNOWN_VARIANTS. */
 export interface HeardTranscript {
@@ -78,14 +79,16 @@ export interface HeardTranscript {
   alreadyCast: boolean;
 }
 
-let transcriptListener: ((heard: HeardTranscript) => void) | null = null;
+const heardListeners = createListenerSet<HeardTranscript>();
 
 /**
- * Dev tools only: receive every recognition result (interim and final) with its
- * match outcome. Pass null to remove. Does not affect SPELL_SPOKEN emission.
+ * Receive every recognition result (interim and final) with its match outcome.
+ * Any number of listeners; returns a function that removes this one. A listener
+ * that throws is logged and does not affect the others, recognition or the
+ * SPELL_SPOKEN emit. Use `onSpeechHeard` from voiceController.ts.
  */
-export function setTranscriptListener(listener: ((heard: HeardTranscript) => void) | null): void {
-  transcriptListener = listener;
+export function onHeard(listener: (heard: HeardTranscript) => void): () => void {
+  return heardListeners.add(listener);
 }
 
 /** Current lifecycle state; voiceController uses it to recover after a fatal error. */
@@ -130,13 +133,13 @@ export function startSpeech(getSpellVolume: () => number): void {
     if (emittedIndices.has(event.resultIndex)) {
       // Already cast for this result: don't re-match (spec 3.2), just report it.
       if (transcript !== undefined) {
-        transcriptListener?.({ transcript, isFinal, match: null, alreadyCast: true });
+        heardListeners.emit({ transcript, isFinal, match: null, alreadyCast: true });
       }
       return;
     }
     if (transcript === undefined) return;
     const match = matchSpell(transcript);
-    transcriptListener?.({ transcript, isFinal, match, alreadyCast: false });
+    heardListeners.emit({ transcript, isFinal, match, alreadyCast: false });
     if (match !== null) {
       emittedIndices.add(event.resultIndex);
       eventBus.emit({

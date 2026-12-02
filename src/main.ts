@@ -10,7 +10,6 @@ import { initialState, applyEvent, tickState } from './game/stateMachine';
 import type { GameState } from './game/stateMachine';
 import { initScene, renderFrame } from './render/graveyardScene';
 import { initHud, updateHud, showHeard } from './ui/hud';
-import { setTranscriptListener } from './input/voice/speechAdapter';
 import { initMenus, updateMenus } from './ui/menus';
 import { initMonologue, updateMonologue } from './ui/monologue';
 import { updateStateSounds } from './audio/stateSounds';
@@ -26,7 +25,7 @@ import { isIntroDone, skipIntro } from './render/intro';
 import { runCalibration } from './ui/calibrationScreen';
 import { unlockAudio } from './audio/sfx';
 import { startVision, stopVision } from './input/vision/visionAdapter';
-import { startVoice, stopVoice } from './input/voice/voiceController';
+import { onSpeechHeard, startVoice, stopVoice } from './input/voice/voiceController';
 
 function wait(ms: number): Promise<void> {
   return new Promise((resolve) => window.setTimeout(resolve, ms));
@@ -61,9 +60,7 @@ function main(): void {
   eventBus.on('SENSOR_LOST', onSensorLost);
   /** Must run inside a click/key press: the mic (and audio) only start from one. */
   // Show what the mic hears, so a spoken word never vanishes silently.
-  setTranscriptListener((heard) => {
-    if (!heard.alreadyCast) showHeard(heard.transcript, heard.isFinal, heard.match !== null);
-  });
+  const offHeard = onSpeechHeard(showHeard);
   const startSenses = (): void => {
     if (visionReady !== null) return;
     void startVoice();
@@ -196,7 +193,7 @@ function main(): void {
       eventBus.off('CALIBRATION_DONE', handleEvent);
       eventBus.off('SENSOR_LOST', handleEvent);
       eventBus.off('SENSOR_LOST', onSensorLost);
-      setTranscriptListener(null);
+      offHeard();
       stopVision();
       stopVoice();
     });

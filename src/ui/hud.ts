@@ -15,6 +15,10 @@ import type { ZoneId } from '../game/world';
 import { GEM_BEARERS, GEM_COLORS } from '../game/gems';
 import { STAMINA_MAX } from '../game/player';
 import { dangerLevel } from '../game/fearSystem';
+import { NO_ANNOUNCE, reduceAnnouncement, reduceWhisper } from '../input/voice/whisperCaption';
+import type { AnnounceState, WhisperCaption } from '../input/voice/whisperCaption';
+import { spellHintWords } from '../input/voice/spellHints';
+import type { HeardTranscript } from '../input/voice/voiceController';
 
 const BLINK_FLASH_MS = 180;
 const PANIC_FEAR = 60;
@@ -39,6 +43,7 @@ interface Hud {
   breathFill: HTMLElement;
   caption: HTMLElement;
   heard: HTMLElement;
+  announce: HTMLElement;
   boss: HTMLElement;
   bossRing: SVGCircleElement;
   bossSecs: HTMLElement;
@@ -110,7 +115,9 @@ export function initHud(root: HTMLElement): () => void {
     </div>
 
     <div class="hud-caption" role="status" aria-live="polite"></div>
-    <div class="hud-heard" aria-live="polite"></div>
+    <div class="hud-heard" aria-live="off"></div>
+    <div class="hud-sr" aria-live="polite" aria-atomic="true"></div>
+    <ul class="hud-spells" aria-label="Spells you can speak"></ul>
 
     <div class="hud-boss" aria-live="polite">
       <svg viewBox="0 0 84 84">
@@ -138,14 +145,26 @@ export function initHud(root: HTMLElement): () => void {
     breathFill: query(root, '.hud-breath-fill'),
     caption: query(root, '.hud-caption'),
     heard: query(root, '.hud-heard'),
+    announce: query(root, '.hud-sr'),
     boss: query(root, '.hud-boss'),
     bossRing: queryRing(root),
     bossSecs: query(root, '.hud-boss-secs'),
     bossShield: query(root, '.hud-boss-shield'),
   };
 
+  // The spell words, from the config, built once.
+  const hints = query(root, '.hud-spells');
+  for (const word of spellHintWords(SPELLS)) {
+    const item = document.createElement('li');
+    item.textContent = word;
+    hints.appendChild(item);
+  }
+
   resetCache();
   return () => {
+    window.clearTimeout(_heardTimer);
+    _whisper = null;
+    _announce = NO_ANNOUNCE;
     root.innerHTML = '';
     _hud = null;
   };
@@ -393,20 +412,35 @@ function queryRing(root: HTMLElement): SVGCircleElement {
 }
 
 let _heardTimer = 0;
+let _whisper: WhisperCaption | null = null;
+let _announce: AnnounceState = NO_ANNOUNCE;
 
 /**
- * Show what the microphone heard, so the player knows their voice is reaching
- * the game. Interim words appear faint; a final phrase that matched no spell
- * lingers a moment longer.
+ * Show what the microphone heard as a faint whisper. The caption logic (text,
+ * tint, how long it lives) is pure and lives in whisperCaption.ts; this only
+ * applies it. Runs once per speech result, never per frame. A screen reader
+ * hears one confirmation per utterance, from the hidden live region.
  */
-export function showHeard(transcript: string, isFinal: boolean, matched: boolean): void {
+export function showHeard(heard: HeardTranscript): void {
   if (_hud === null) return;
+  const now = Date.now();
+
+  const spoken = reduceAnnouncement(_announce, heard, now);
+  _announce = spoken.state;
+  // A fresh text node each time, so an identical phrase is announced again.
+  if (spoken.text !== null) _hud.announce.replaceChildren(document.createTextNode(spoken.text));
+
+  const next = reduceWhisper(_whisper, heard, now);
+  if (next === null || next === _whisper) return;
+  _whisper = next;
   const el = _hud.heard;
-  const words = transcript.trim();
-  if (words === '') return;
-  el.textContent = isFinal && !matched ? `“${words}” — nothing stirs` : `“${words}”`;
-  el.classList.toggle('final', isFinal);
+  el.textContent = next.text;
+  el.classList.toggle('matched', next.kind === 'matched');
+  el.style.setProperty('--whisper-opacity', String(next.opacity));
+  el.style.setProperty('--whisper-fade', `${next.fadeMs}ms`);
+  if (next.color === null) el.style.removeProperty('--whisper-color');
+  else el.style.setProperty('--whisper-color', next.color);
   el.classList.add('show');
   window.clearTimeout(_heardTimer);
-  _heardTimer = window.setTimeout(() => el.classList.remove('show'), isFinal ? 2600 : 1600);
+  _heardTimer = window.setTimeout(() => el.classList.remove('show'), next.holdMs);
 }

@@ -12,8 +12,11 @@
  */
 
 import { getMicState, getPeakRms, resumeMic, startMic, stopMic } from './micAdapter';
-import { getSpeechState, startSpeech, stopSpeech } from './speechAdapter';
+import { getSpeechState, onHeard, startSpeech, stopSpeech } from './speechAdapter';
+import type { HeardTranscript } from './speechAdapter';
 import { planVoiceStart } from './voiceStartPlan';
+
+export type { HeardTranscript } from './speechAdapter';
 
 let started = false;
 
@@ -37,6 +40,18 @@ export async function startVoice(): Promise<void> {
   if (plan.startMic) await startMic();
   else if (plan.resumeMic) await resumeMic();
   if (plan.startSpeech) startSpeech(spellVolume);
+}
+
+/**
+ * Calls `listener` with every speech recognition result (interim and final) and
+ * how it matched. Any number of listeners; they are called in registration
+ * order. Safe to call before `startVoice()`: nothing is delivered until
+ * recognition runs. A listener that throws is logged and does not affect the
+ * other listeners, recognition or SPELL_SPOKEN. Returns a function that removes
+ * the listener (calling it again does nothing). Not part of the event contract.
+ */
+export function onSpeechHeard(listener: (heard: HeardTranscript) => void): () => void {
+  return onHeard(listener);
 }
 
 /** Stops speech and mic and releases all browser resources. No-op if not started. */

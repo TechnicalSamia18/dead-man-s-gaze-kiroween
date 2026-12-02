@@ -188,4 +188,43 @@ Samia's story for the night, built in the World lane only:
 - [ ] Audio engine (waiting for Samia's confirmation)
 - [✓] Vision detection in a Web Worker (~+35% FPS) with main-thread fallback; MediaPipe WASM bundled locally
 - [ ] Integration with the World lane (wired by Samia; needs a full live playthrough)
-- Total: 185 tests passing (`npm test`, both lanes), `npm run typecheck` clean
+- [✓] Spell feedback (spec `.kiro/specs/spell-feedback/`, Dec 2)
+  - Whisper captions: the heard line is lowercase in ellipses, latest result only,
+    fades ~2 s after silence; a recognised spell tints the heard words in its colour;
+    unmatched finals are dim and quick. Logic is pure in `whisperCaption.ts`
+    (`reduceWhisper`, `normaliseHeard`, `whisperPhase`, `WHISPER_TIMING`)
+  - Spell hint list from `SPELLS` (`spellHints.ts`), bottom-right, carved-stone style
+  - Screen readers: the visible line is `aria-live="off"`; a visually hidden live
+    region announces each final result once (`reduceAnnouncement`), with the spell
+    name when one matched
+  - `onSpeechHeard(listener)` in `voiceController.ts` (multi-listener, via
+    `listenerSet.ts`) replaces the dev-only `setTranscriptListener`; `sensors.html` moved
+  - ⚠ **For Samia: flagged edits in World-lane/shared files**, kept minimal:
+    `src/ui/hud.css` (whisper line, `.hud-spells`, `.hud-sr`, reduced-motion rule;
+    `.hud-heard.final` removed), `src/ui/hud.ts` (imports, template: `aria-live="off"`
+    plus `.hud-sr` and `.hud-spells`, hint list built in `initHud`, cleanup, `showHeard`
+    now takes a `HeardTranscript`), `src/main.ts` (`onSpeechHeard(showHeard)` replaces
+    `setTranscriptListener`). `updateHud` and `.hud-caption` / fizzle code unchanged
+  - Playwright-checked with synthetic results; **live caption check still needed on
+    Samia's machine** (see `docs/HANDOVER.md`)
+- [✓] MediaPipe telemetry blocked: CSP `<meta>` (main thread) + `fetchGuard.ts` in the vision worker; README Privacy section
+- [✓] Head-yaw direction fixed (`headYaw.ts`: positive = head turned to the player's right, like the heading); confirmed live
+- [✓] How-to-play guide (spec `.kiro/specs/how-to-play/`, Dec 2)
+  - Opens from the title with H or the "Press H — how to play" button; Esc or H closes it.
+    Opening it never starts the game, the camera, the mic or audio (checked in Playwright:
+    0 `getUserMedia` calls, no events while it is open, the next key after closing begins)
+  - 7 short sections (goal, eyes, moving, voice, the dead, keys, privacy) built from the code
+    (`howToPlayContent.ts`): spells from `spells.ts` with their colours and keys, numbers from
+    `constants.ts` and the exported game tuning, privacy lines kept identical to the README by
+    a test. Spell effects are written from the code, because three `spells.ts` effect strings
+    are out of date (REST "seals a ward", IGNITE "4s", BEGONE "banishes")
+  - Keys found by behaviour: a test drives the real `keyboardFallback.ts` and `movementKeys.ts`
+    listeners and fails if any bound key is missing from the guide
+  - Dialog with tabs, focus trap, live "Section n of 7" announcements, horror palette
+  - ⚠ **For Samia: flagged edit to `src/ui/titleScreen.ts`** (hint button, H opens the guide,
+    `begin` takes the event, guide removed on start). The title's key line now reads
+    "↑ ↓ walk · ← → step · A / D turn · Space blink · hold C Grave Sight · Enter double blink ·
+    1–5 speak a spell · Shift shout" (was "A / D look", no movement keys)
+  - For Samia: the zone name ("The Old Rows") is visible top-left on the title screen; the
+    `zone-arrive` animation's opacity seems to override `#hud.hud-hidden`. Not changed.
+- Total: 282 tests passing (`npm test`, both lanes), `npm run typecheck` clean
