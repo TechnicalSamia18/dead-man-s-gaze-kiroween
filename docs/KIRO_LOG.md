@@ -218,3 +218,19 @@ steering, MCP, property-based testing, powers.
   URL gets its policy from its own response headers, so the default worker path still sends
   the telemetry. Verified by request logging, not assumed; the commit says so. Fix options are
   in HANDOVER (fetch guard in the worker recommended).
+## 2026-12-02 (MediaPipe telemetry blocked in the worker)
+- Added `src/input/vision/fetchGuard.ts` (pure: `guardFetch`, `isAllowedUrl`, `requestUrl`,
+  `installFetchGuard`) and `installFetchGuard.ts`, imported first in `visionWorker.ts`. ES
+  imports are evaluated before the module body, so a guard in the worker's body could have
+  run after MediaPipe's modules were evaluated.
+- Tests (`tests/fetchGuard.test.ts`, 8): a cross-origin fetch is rejected without calling
+  fetch; same-origin, blob: and data: pass; Request objects are checked by URL; another port
+  or scheme counts as cross-origin; one warning per host; a property checks that fetch is only
+  ever called for allowed URLs. 250 tests in total.
+- Playwright, default worker path: in dev and in `vite preview`, no request to
+  `odml.pa.googleapis.com` in the network log, one guard warning, detections continue (55
+  results in 10 s counted inside the production worker), and the self-hosted WASM and model
+  load. A context-level request listener missed worker requests in the first baseline; the
+  MCP network log and counting inside the worker were the reliable checks.
+- README: replaced "No video or audio leaves your device" with a Privacy section. The old line
+  was wrong about audio, because Web Speech in Chrome/Edge sends speech to the vendor.

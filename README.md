@@ -48,7 +48,12 @@ Play with a **webcam and microphone**, or entirely on the **keyboard** — every
 
 Press any key at the title to begin. Allow the camera and microphone when asked — after the gate slams, a short calibration measures your blinks ("keep your eyes open… now blink slowly, three times"). No camera? The game says *"Your senses fail you"* and you play on the keyboard.
 
-All camera and microphone processing happens **in your browser**. No video or audio leaves your device.
+### Privacy
+
+- **Camera:** face tracking (MediaPipe) runs entirely in your browser. No video frames leave your device. The MediaPipe runtime and face model are served by the game itself, not a CDN.
+- **No telemetry:** MediaPipe's built-in usage logging (a request to `odml.pa.googleapis.com`) is blocked. The vision Web Worker refuses any request to another origin, and the page's Content Security Policy only allows the game's own origin.
+- **Microphone loudness** (whisper vs. shout) is measured in your browser.
+- **Spoken spells** use the browser's Web Speech API. In Chrome and Edge the browser sends your speech audio to its vendor's speech service (Google or Microsoft) to turn it into text. That is the browser's own feature, not a request from the game. Play with the keyboard (`1`–`5`) if you'd rather not use it.
 
 ---
 

@@ -186,4 +186,5 @@ Design change agreed with Samia: the player walks the graveyard; the altar is hi
     `setTranscriptListener`). `updateHud` and `.hud-caption` / fizzle code unchanged
   - Playwright-checked with synthetic results; **live caption check still needed on
     Samia's machine** (see `docs/HANDOVER.md`)
-- Total: 242 tests passing (`npm test`, both lanes), `npm run typecheck` clean
+- [✓] MediaPipe telemetry blocked: CSP `<meta>` (main thread) + `fetchGuard.ts` in the vision worker; README Privacy section
+- Total: 250 tests passing (`npm test`, both lanes), `npm run typecheck` clean

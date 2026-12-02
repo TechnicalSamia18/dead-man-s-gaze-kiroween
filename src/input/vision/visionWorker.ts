@@ -9,6 +9,9 @@
  * on the main thread (visionAdapter.ts).
  */
 
+// Must stay the first import: installs the fetch guard before MediaPipe's
+// modules are evaluated, so its telemetry to odml.pa.googleapis.com is refused.
+import './installFetchGuard';
 import { FaceLandmarker, FilesetResolver } from '@mediapipe/tasks-vision';
 import { averageBlinkScore } from './blinkScore';
 import type { FromVisionWorker, ToVisionWorker } from './visionWorkerProtocol';
