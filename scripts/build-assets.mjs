@@ -291,13 +291,68 @@ async function finish(doc, outName, texSize) {
   );
 }
 
+/**
+ * Drops every triangle whose centre (in scene space) lies outside
+ * crop = { min: [x, y, z], max: [x, y, z] }. Indexed primitives only.
+ */
+function cropTriangles(doc, crop) {
+  const v = [0, 0, 0];
+  const c = [0, 0, 0];
+  for (const node of doc.getRoot().listNodes()) {
+    const mesh = node.getMesh();
+    if (!mesh) continue;
+    const m = node.getWorldMatrix();
+    for (const prim of mesh.listPrimitives()) {
+      const pos = prim.getAttribute('POSITION');
+      const idx = prim.getIndices();
+      if (!pos || !idx) continue;
+      const src = idx.getArray();
+      const kept = [];
+      for (let t = 0; t < src.length; t += 3) {
+        c[0] = c[1] = c[2] = 0;
+        for (let k = 0; k < 3; k++) {
+          pos.getElement(src[t + k], v);
+          c[0] += (m[0] * v[0] + m[4] * v[1] + m[8] * v[2] + m[12]) / 3;
+          c[1] += (m[1] * v[0] + m[5] * v[1] + m[9] * v[2] + m[13]) / 3;
+          c[2] += (m[2] * v[0] + m[6] * v[1] + m[10] * v[2] + m[14]) / 3;
+        }
+        let inside = true;
+        for (let a = 0; a < 3; a++) if (c[a] < crop.min[a] || c[a] > crop.max[a]) inside = false;
+        if (inside) kept.push(src[t], src[t + 1], src[t + 2]);
+      }
+      if (kept.length === 0) {
+        prim.dispose();
+        continue;
+      }
+      const Ctor = pos.getCount() > 65535 ? Uint32Array : Uint16Array;
+      idx.setArray(new Ctor(kept));
+    }
+  }
+}
+
 async function optimizeGlb(
   srcFile,
   outName,
-  { ratio = null, texSize = 1024, maxError = 0.02 } = {},
+  { ratio = null, texSize = 1024, maxError = 0.02, lit = false, crop = null, opaque = false } = {},
 ) {
   const doc = await io.read(path.join(SRC, srcFile));
+  // Action figures come on a diorama base: keep only the figure itself.
+  if (crop !== null) cropTriangles(doc, crop);
   const steps = [dedup(), weld()];
+  // Some Sketchfab exports are "unlit" (flat colour). `lit` turns them back into
+  // ordinary PBR materials so the moon and lantern shade them like everything else.
+  if (lit) {
+    steps.push((d) => {
+      for (const m of d.getRoot().listMaterials()) m.setExtension('KHR_materials_unlit', null);
+    });
+  }
+  // A see-through (BLEND) creature all but vanishes into the ground fog. Cut it
+  // out instead (MASK): solid where the texture is solid, wisps stay ragged.
+  if (opaque) {
+    steps.push((d) => {
+      for (const m of d.getRoot().listMaterials()) m.setAlphaMode('MASK').setAlphaCutoff(0.35);
+    });
+  }
   if (ratio !== null) steps.push(seamlessSimplify(ratio, maxError));
   await doc.transform(...steps);
   await finish(doc, outName, texSize);
@@ -624,6 +679,55 @@ const jobs = [
   {
     name: 'halloween_pumpkin',
     run: () => optimizeGlb('halloween_pumpkin.glb', 'halloween_pumpkin', { ratio: 0.35 }),
+  },
+  // More creatures, from stuff/new (licences in public/assets/CREDITS.md)
+  // Its material is a see-through "GHOST" blend: made solid so it reads in the fog.
+  {
+    name: 'howler',
+    run: () => optimizeGlb('new/nightmare_creature_3.glb', 'howler', { opaque: true }),
+  },
+  { name: 'mourner', run: () => optimizeGlb('new/terrifying_hooded_horror_woman.glb', 'mourner') },
+  {
+    name: 'pocong',
+    run: () =>
+      // The figure stands on a round base with a stump and a headstone: keep only him.
+      optimizeGlb('new/pocong_horror_action_figure.glb', 'pocong', {
+        ratio: 0.04,
+        maxError: 0.08,
+        crop: { min: [-0.05, -0.36, -0.17], max: [0.27, 1, 0.12] },
+      }),
+  },
+  {
+    name: 'shade',
+    run: () =>
+      optimizeGlb('new/nightmarish_shadow_horror.glb', 'shade', { ratio: 0.03, maxError: 0.08 }),
+  },
+  { name: 'brute', run: () => optimizeGlb('new/monster_ignan.glb', 'brute', { lit: true }) },
+  // The five gemstones the guardians leave behind (stuff/new/gemstones, CC-BY-4.0)
+  {
+    name: 'gem_crystal_01',
+    run: () => optimizeGlb('new/gemstones/enchanted_crystal.glb', 'gem_crystal_01', { texSize: 512 }),
+  },
+  {
+    name: 'gem_crystal_03',
+    run: () => optimizeGlb('new/gemstones/enchanted_crystal_03.glb', 'gem_crystal_03', { texSize: 512 }),
+  },
+  {
+    name: 'gem_crystal_05',
+    run: () => optimizeGlb('new/gemstones/enchanted_crystal_05.glb', 'gem_crystal_05', { texSize: 512 }),
+  },
+  {
+    name: 'gem_crystal_07',
+    run: () => optimizeGlb('new/gemstones/enchanted_crystal_07.glb', 'gem_crystal_07', { texSize: 512 }),
+  },
+  {
+    name: 'gem_fiery',
+    run: () =>
+      optimizeGlb('new/gemstones/fiery_magic_crystal_gem.glb', 'gem_fiery', {
+        ratio: 0.06,
+        maxError: 0.05,
+        texSize: 512,
+      }),
   },
   {
     // Set pieces lifted out of the "Devil's Roulette - Graveyard" diorama (source units ≈ 1 cm)
