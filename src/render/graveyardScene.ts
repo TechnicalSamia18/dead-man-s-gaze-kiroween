@@ -19,6 +19,8 @@ import { initAltarTrap, updateAltarTrap } from './altarTrap';
 import { BOSS_HOLD_MS } from '../game/bossFight';
 import { initSky, updateSky, MOON_DIR } from './sky';
 import { initGhoulVisuals, syncGhoulVisuals, disposeGhoulVisuals } from './ghoulVisuals';
+import { initGemVisuals, updateGemVisuals, disposeGemVisuals } from './gemVisuals';
+import { initWailVisuals, updateWailVisuals, disposeWailVisuals } from './wailVisuals';
 import { initSpectres, updateSpectres, onGhostModelLoaded } from './spectres';
 import { initGroundMist, updateGroundMist } from './groundMist';
 import { updateIntro, buildMainGate } from './intro';
@@ -153,6 +155,8 @@ export function initScene(container: HTMLElement): () => void {
 
   initPostProcessing(renderer, scene, camera);
   initGhoulVisuals(scene);
+  initGemVisuals(scene);
+  initWailVisuals(scene);
   initSpectres(scene);
   initGroundMist(scene);
   initWarden(scene);
@@ -188,6 +192,8 @@ export function initScene(container: HTMLElement): () => void {
   return () => {
     window.removeEventListener('resize', onResize);
     disposeGhoulVisuals();
+    disposeGemVisuals();
+    disposeWailVisuals();
     disposeWarden();
     disposePostProcessing();
     renderer.dispose();
@@ -278,6 +284,8 @@ export function renderFrame(state: GameState): number {
   }
 
   syncGhoulVisuals(state, t, delta);
+  updateGemVisuals(state, t);
+  updateWailVisuals(state, t);
   updateSpectres(state, t, delta);
   updateGroundMist(state.graveSightActive, t, delta, eye.x, eye.z);
   updateWarden(state, t, delta);
@@ -306,7 +314,8 @@ function walkBob(state: GameState, delta: number): number {
   const moved = Math.hypot(state.player.x - _lastX, state.player.z - _lastZ);
   _lastX = state.player.x;
   _lastZ = state.player.z;
-  const target = moved > 0.001 && delta > 0 ? 0.045 : 0;
+  // Running jolts the view harder than a careful walk.
+  const target = moved > 0.001 && delta > 0 ? (state.running ? 0.085 : 0.045) : 0;
   _bob += (target - _bob) * Math.min(1, delta * 8);
   return _bob;
 }

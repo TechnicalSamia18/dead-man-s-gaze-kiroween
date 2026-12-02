@@ -9,22 +9,34 @@ import './hud.css';
 import type { GameState, FizzleReason } from '../game/stateMachine';
 import { SPELLS } from '../config/spells';
 import { FEAR_MAX, LANTERN_FUEL_MAX } from '../config/constants';
-import { BOSS_HOLD_MS } from '../game/bossFight';
-import { ZONES } from '../game/world';
+import { BOSS_HOLD_MS, bossStage } from '../game/bossFight';
+import { ZONES, GEMS_TO_OPEN_ALTAR } from '../game/world';
 import type { ZoneId } from '../game/world';
+import { GEM_BEARERS, GEM_COLORS } from '../game/gems';
+import { STAMINA_MAX } from '../game/player';
+import { dangerLevel } from '../game/fearSystem';
 
 const BLINK_FLASH_MS = 180;
 const PANIC_FEAR = 60;
 const RING_RADIUS = 36;
 const RING_LENGTH = 2 * Math.PI * RING_RADIUS;
+/** A little red at the edges — never more than this. */
+const DANGER_MAX_OPACITY = 0.65;
+/** Above this much danger the red throbs like a pulse. */
+const DANGER_PULSE = 0.7;
 
 interface Hud {
   root: HTMLElement;
+  danger: HTMLElement;
   zone: HTMLElement;
+  gems: HTMLElement;
+  gemSlots: HTMLElement[];
   eye: HTMLElement;
   fear: HTMLElement;
   fearFill: HTMLElement;
   fuelFill: HTMLElement;
+  breath: HTMLElement;
+  breathFill: HTMLElement;
   caption: HTMLElement;
   heard: HTMLElement;
   boss: HTMLElement;
@@ -48,13 +60,24 @@ const last = {
   bossShield: '',
   fizzleAt: 0,
   hidden: false,
+  danger: -1,
+  dangerPulse: false,
+  gems: -1,
+  gemsSpent: false,
+  breath: -1,
+  breathShown: false,
+  winded: false,
 };
 
 let _hud: Hud | null = null;
 
 export function initHud(root: HTMLElement): () => void {
   root.innerHTML = `
+    <div class="hud-danger" aria-hidden="true"><div class="hud-danger-pulse"></div></div>
     <div class="hud-zone" aria-live="polite"></div>
+    <div class="hud-gems" title="Gemstones — the altar opens for ${GEMS_TO_OPEN_ALTAR}">
+      ${GEM_BEARERS.map(() => '<span class="hud-gem">◆</span>').join('')}
+    </div>
 
     <div class="hud-eye" data-eye="open" aria-hidden="true">
       <svg class="eye-open" viewBox="0 0 56 30">
@@ -81,6 +104,11 @@ export function initHud(root: HTMLElement): () => void {
       <div class="hud-fuel-track"><div class="hud-fuel-fill"></div></div>
     </div>
 
+    <div class="hud-breath">
+      <span>BREATH</span>
+      <div class="hud-breath-track"><div class="hud-breath-fill"></div></div>
+    </div>
+
     <div class="hud-caption" role="status" aria-live="polite"></div>
     <div class="hud-heard" aria-live="polite"></div>
 
@@ -98,11 +126,16 @@ export function initHud(root: HTMLElement): () => void {
 
   _hud = {
     root,
+    danger: query(root, '.hud-danger'),
     zone: query(root, '.hud-zone'),
+    gems: query(root, '.hud-gems'),
+    gemSlots: Array.from(root.querySelectorAll<HTMLElement>('.hud-gem')),
     eye: query(root, '.hud-eye'),
     fear: query(root, '.hud-fear'),
     fearFill: query(root, '.hud-fear-fill'),
     fuelFill: query(root, '.hud-fuel-fill'),
+    breath: query(root, '.hud-breath'),
+    breathFill: query(root, '.hud-breath-fill'),
     caption: query(root, '.hud-caption'),
     heard: query(root, '.hud-heard'),
     boss: query(root, '.hud-boss'),
@@ -175,6 +208,10 @@ export function updateHud(state: GameState): void {
     last.fuel = fuel;
   }
 
+  updateDanger(h, state);
+  updateGems(h, state);
+  updateBreath(h, state);
+
   // Spell caption — retrigger the fade on every new cast
   if (state.activeSpell !== null && state.activeSpellAt !== last.spellAt) {
     const spell = SPELLS[state.activeSpell];
@@ -207,9 +244,71 @@ const FIZZLE_TEXT: Record<FizzleReason, string> = {
   COOLDOWN: 'the words catch in your throat',
   NO_FUEL: 'the lantern only sputters',
   NO_TARGET: 'nothing answers',
+  UNMOVED: 'bound in its shroud — the word cannot move it',
 };
 
 // ── Internals ──────────────────────────────────────────────────────────────
+
+/** The edges of the screen redden as danger closes in, and throb when it is near. */
+function updateDanger(h: Hud, state: GameState): void {
+  const live = state.phase === 'PLAY' || state.phase === 'TRAPPED' || state.phase === 'BOSS';
+  const danger = live ? Math.round(dangerLevel(state) * 50) / 50 : 0;
+  if (danger !== last.danger) {
+    h.danger.style.opacity = String(danger * DANGER_MAX_OPACITY);
+    last.danger = danger;
+  }
+  const pulse = danger >= DANGER_PULSE;
+  if (pulse !== last.dangerPulse) {
+    h.danger.classList.toggle('pulse', pulse);
+    last.dangerPulse = pulse;
+  }
+}
+
+/** One slot per guardian's gemstone, lit in that gem's colour once you carry it. */
+function updateGems(h: Hud, state: GameState): void {
+  // At the altar the stones are spent: the boss's dawn meter takes their place.
+  const spent = state.phase === 'TRAPPED' || state.phase === 'BOSS';
+  if (spent !== last.gemsSpent) {
+    h.gems.classList.toggle('spent', spent);
+    last.gemsSpent = spent;
+  }
+  const count = state.gems.length;
+  if (count === last.gems) return;
+  h.gemSlots.forEach((slot, i) => {
+    const kind = GEM_BEARERS[i];
+    const held = kind !== undefined && state.gems.includes(kind);
+    const color = kind === undefined ? undefined : GEM_COLORS[kind];
+    slot.classList.toggle('held', held);
+    slot.style.color = held && color !== undefined ? color : '';
+    slot.style.textShadow = held && color !== undefined ? `0 0 10px ${color}` : '';
+  });
+  h.gems.classList.toggle('open', count >= GEMS_TO_OPEN_ALTAR);
+  h.gems.classList.toggle('any', count > 0);
+  if (count > last.gems && last.gems >= 0) {
+    h.gems.classList.remove('took');
+    void h.gems.offsetWidth; // restart the flash
+    h.gems.classList.add('took');
+  }
+  last.gems = count;
+}
+
+/** Breath: shown only while it is being spent or coming back. */
+function updateBreath(h: Hud, state: GameState): void {
+  const breath = Math.round(state.stamina);
+  if (breath !== last.breath) {
+    h.breathFill.style.transform = `scaleX(${breath / STAMINA_MAX})`;
+    last.breath = breath;
+  }
+  const shown = state.running || breath < STAMINA_MAX;
+  if (shown !== last.breathShown) {
+    h.breath.classList.toggle('shown', shown);
+    last.breathShown = shown;
+  }
+  if (state.exhausted !== last.winded) {
+    h.breath.classList.toggle('winded', state.exhausted);
+    last.winded = state.exhausted;
+  }
+}
 
 function updateBoss(h: Hud, state: GameState): void {
   const active = state.phase === 'BOSS';
@@ -233,16 +332,23 @@ function updateBoss(h: Hud, state: GameState): void {
   }
 
   const now = Date.now();
-  const rising = state.bossTimerStart !== null && now < state.bossTimerStart;
+  const stage = bossStage(state, now);
   const close = state.bossDistance < 5;
-  const shield = rising
-    ? 'IT RISES — DO NOT LOOK AWAY'
-    : close
-      ? 'IT IS ON YOU — DO NOT BLINK'
-      : 'HOLD IT IN YOUR GAZE UNTIL DAWN';
+  const warded = state.bossBlinkCount === 0;
+  const shield =
+    stage === 'RISING'
+      ? 'IT RISES — DO NOT LOOK AWAY'
+      : stage === 'BOUND'
+        ? 'DAWN HOLDS IT — SPEAK THE LAST WORD: REST'
+        : !warded
+          ? 'YOUR WARD IS BROKEN — DO NOT BLINK AGAIN'
+          : close
+            ? 'IT IS ON YOU — DO NOT BLINK'
+            : 'HOLD IT IN YOUR GAZE UNTIL DAWN · DO NOT BLINK';
   if (shield !== last.bossShield) {
     h.bossShield.textContent = shield;
-    h.bossShield.classList.toggle('broken', close);
+    h.bossShield.classList.toggle('broken', close || !warded);
+    h.bossShield.classList.toggle('bound', stage === 'BOUND');
     last.bossShield = shield;
   }
 }
@@ -265,6 +371,13 @@ function resetCache(): void {
   last.bossShield = '';
   last.fizzleAt = 0;
   last.hidden = false;
+  last.danger = -1;
+  last.dangerPulse = false;
+  last.gems = -1;
+  last.gemsSpent = false;
+  last.breath = -1;
+  last.breathShown = false;
+  last.winded = false;
 }
 
 function query(root: HTMLElement, selector: string): HTMLElement {

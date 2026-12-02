@@ -84,10 +84,10 @@ function words(state: GameState): [string, string] {
   if (state.phase === 'WIN') {
     return [
       'Dawn breaks over Hollow Creek.',
-      `The thing beneath the altar burns away in the first light. ${
+      `You laid the thing beneath the altar to rest, and it burned away in the first light. ${
         state.bossBlinkCount === 0
-          ? 'You never once looked away.'
-          : 'You faltered — and still you held.'
+          ? 'You never once blinked.'
+          : 'You blinked once — and still you held.'
       }`,
     ];
   }

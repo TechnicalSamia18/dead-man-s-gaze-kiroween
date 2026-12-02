@@ -3,7 +3,8 @@
  * Ambient ghosts (the blood-stained spirit) drifting through the fog between
  * the graves. They are atmosphere, not threats: they never touch game state.
  * Each one fades in, drifts, fades out, and reappears somewhere else.
- * They burn brighter in Grave Sight and vanish for the Warden's stare.
+ * They burn brighter in Grave Sight. They are not there when you arrive in the
+ * Old Rows, and they vanish when the altar takes you.
  */
 
 import * as THREE from 'three';
@@ -70,7 +71,9 @@ export function onGhostModelLoaded(): void {
 }
 
 export function updateSpectres(state: GameState, t: number, delta: number): void {
-  const hidden = state.phase === 'BOSS';
+  // Nothing is in sight when you arrive: they only drift around you once you
+  // have left the Old Rows, and never at the altar.
+  const hidden = state.phase !== 'PLAY' || state.zone === 'RING';
   for (let i = 0; i < _spectres.length; i++) {
     const s = _spectres[i];
     if (s === undefined) continue;

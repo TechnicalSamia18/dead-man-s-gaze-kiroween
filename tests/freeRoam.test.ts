@@ -73,6 +73,7 @@ const view = (player: Player, extra: Partial<WorldView> = {}): WorldView => ({
   eyesClosed: false,
   fearLevel: 0,
   now,
+  revealed: false,
   ...extra,
 });
 const awake = (g: GhoulState): GhoulState => ({ ...g, awake: true });

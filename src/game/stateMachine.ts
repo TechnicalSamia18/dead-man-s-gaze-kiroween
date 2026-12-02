@@ -34,10 +34,14 @@ import {
   sendHome,
   distanceTo,
   isKiller,
+  throwWails,
+  moveWails,
+  howl,
   CATCH_RADIUS,
   GHOST_TOUCH_RADIUS,
+  SHADE_EXPOSED_MS,
 } from './ghoulAI';
-import type { GhoulState, WorldView } from './ghoulAI';
+import type { GhoulState, WorldView, Wail } from './ghoulAI';
 import { updateFear } from './fearSystem';
 import {
   enterTrap,
@@ -47,23 +51,44 @@ import {
   repelBoss,
   bossInGaze,
   bossStage,
+  finishBoss,
   BOSS_HOLD_MS,
   BOSS_IGNITE_PUSH,
   BOSS_BEGONE_PUSH,
   BOSS_STUN_MS,
   BOSS_START_DISTANCE,
 } from './bossFight';
-import { movePlayer, START, angleDelta } from './player';
+import {
+  movePlayer,
+  START,
+  angleDelta,
+  isRunning,
+  updateStamina,
+  RUN_FACTOR,
+  RUN_NOISE_MS,
+  STAMINA_MAX,
+} from './player';
 import type { Player, MoveIntent } from './player';
-import { ALTAR, ALTAR_TRIGGER_RADIUS, zoneAt } from './world';
-import type { ZoneId } from './world';
+import {
+  ALTAR,
+  ALTAR_TRIGGER_RADIUS,
+  ALTAR_ARENA_RADIUS,
+  GEMS_TO_OPEN_ALTAR,
+  blockedBySeal,
+  zoneAt,
+} from './world';
+import type { ZoneId, CreatureKind } from './world';
+import { dropsGem, makeGem, pickUpGems } from './gems';
+import type { LooseGem } from './gems';
+import { maybeAmbush, loseWanderers, walkedToward } from './ambush';
 
 // ── Types ─────────────────────────────────────────────────────────────────
 
 export type GamePhase = 'TITLE' | 'CALIBRATION' | 'PLAY' | 'TRAPPED' | 'BOSS' | 'WIN' | 'DEFEAT';
 export type EyeState = 'OPEN' | 'CLOSED' | 'GRAVE_SIGHT';
 export type DefeatCause = 'REACHED' | 'BOSS';
-export type FizzleReason = 'COOLDOWN' | 'NO_FUEL' | 'NO_TARGET';
+/** Why a spell did nothing. UNMOVED: BEGONE on the Pocong, bound in its shroud. */
+export type FizzleReason = 'COOLDOWN' | 'NO_FUEL' | 'NO_TARGET' | 'UNMOVED';
 
 /** SILENCE keeps Whisper-Hounds suppressed this long. */
 export const SILENCE_DURATION_MS = 8000;
@@ -79,6 +104,13 @@ export const DECOY_SHRIEK_FEAR = 25;
 /** Fear per second while a killer is within PROXIMITY_FEAR_RADIUS. */
 export const PROXIMITY_FEAR_RATE = 8;
 export const PROXIMITY_FEAR_RADIUS = 5;
+/** A Mourner's wail that reaches you. */
+export const WAIL_FEAR = 20;
+export const WAIL_FUEL = 20;
+/** Every howl you hear. */
+export const HOWL_FEAR = 8;
+/** Come this close to the sealed altar and you feel it refuse you. */
+export const SEAL_FEEL_DISTANCE = 1.5;
 
 export const NO_INTENT: MoveIntent = { forward: 0, strafe: 0, turn: 0 };
 
@@ -108,6 +140,8 @@ export interface GameState {
   readonly igniteStunUntil: number;
   /** Timestamp until which REVEAL keeps creatures outlined */
   readonly revealUntil: number;
+  /** Timestamp until which the Shade stays visible after REVEAL (outlasts the outline). */
+  readonly shadeExposedUntil: number;
   /** Mic currently above the shout threshold (edge-detects shouts). */
   readonly shouting: boolean;
   /** Last time the ghost touched you / a decoy shrieked in your face. */
@@ -128,9 +162,40 @@ export interface GameState {
   readonly bossDistance: number;
   readonly bossStunnedUntil: number;
   readonly bossSummons: number;
+  /** Dawn holds it: speak REST before it tears free. 0 while it fights. */
+  readonly bossBoundAt: number;
   /** When WIN or DEFEAT happened. 0 while playing. */
   readonly endedAt: number;
   readonly defeatCause: DefeatCause | null;
+
+  /** Breath for running, 0–100. Run it to empty and you are winded for a while. */
+  readonly stamina: number;
+  readonly exhausted: boolean;
+  /** Running this frame (renderer: a heavier stride; HUD: the breath bar). */
+  readonly running: boolean;
+  readonly lastRunNoiseAt: number;
+
+  /** Gemstones you carry, one per creature laid to rest, in the order you took them. */
+  readonly gems: readonly CreatureKind[];
+  /** Gemstones lying where the dead fell, waiting to be picked up. */
+  readonly looseGems: readonly LooseGem[];
+  readonly gemPickedAt: number;
+  /** When you first carried enough gems for the altar to open. 0 = still sealed. */
+  readonly altarOpenedAt: number;
+  /** Last time you pressed against the sealed altar. */
+  readonly sealTouchedAt: number;
+
+  /** Mourners' wails in flight. */
+  readonly wails: readonly Wail[];
+  readonly wailHitAt: number;
+  readonly howlAt: number;
+
+  /** Something appearing out of nowhere: metres walked toward the next, and the last one. */
+  readonly walkedSinceAmbush: number;
+  readonly lastAmbushAt: number;
+  readonly lastAmbushKind: CreatureKind | null;
+  /** Last time you laid something to rest and it left no gemstone. */
+  readonly restNoGemAt: number;
 }
 
 export function initialState(): GameState {
@@ -153,6 +218,7 @@ export function initialState(): GameState {
     graveSightActive: false,
     igniteStunUntil: 0,
     revealUntil: 0,
+    shadeExposedUntil: 0,
     shouting: false,
     ghostTouchAt: 0,
     decoyShriekAt: 0,
@@ -165,8 +231,25 @@ export function initialState(): GameState {
     bossDistance: BOSS_START_DISTANCE,
     bossStunnedUntil: 0,
     bossSummons: 0,
+    bossBoundAt: 0,
     endedAt: 0,
     defeatCause: null,
+    stamina: STAMINA_MAX,
+    exhausted: false,
+    running: false,
+    lastRunNoiseAt: 0,
+    gems: [],
+    looseGems: [],
+    gemPickedAt: 0,
+    altarOpenedAt: 0,
+    sealTouchedAt: 0,
+    wails: [],
+    wailHitAt: 0,
+    howlAt: 0,
+    walkedSinceAmbush: 0,
+    lastAmbushAt: 0,
+    lastAmbushKind: null,
+    restNoGemAt: 0,
   };
 }
 
@@ -178,7 +261,13 @@ export function worldView(state: GameState, now: number): WorldView {
     eyesClosed: state.graveSightActive,
     fearLevel: state.fearLevel,
     now,
+    revealed: state.shadeExposedUntil > now,
   };
+}
+
+/** Carrying enough gemstones, the altar lets you in. */
+export function isAltarOpen(state: GameState): boolean {
+  return state.gems.length >= GEMS_TO_OPEN_ALTAR;
 }
 
 // ── Main transition function ───────────────────────────────────────────────
@@ -226,6 +315,8 @@ export function tickState(
   deltaSeconds: number,
   nowMs: number,
   intent: MoveIntent = NO_INTENT,
+  /** Where (and what) appears out of nowhere. Injected so tests can pin it down. */
+  rand: () => number = Math.random,
 ): GameState {
   if (state.phase === 'WIN' || state.phase === 'DEFEAT') return state;
   let next: GameState = state;
@@ -241,9 +332,25 @@ export function tickState(
   }
 
   if (next.phase === 'PLAY') {
-    // You walk.
-    const player = movePlayer(next.player, intent, deltaSeconds);
-    next = { ...next, player, zone: zoneAt(player) };
+    // You walk — or run, while your breath lasts. The altar's seal is a wall
+    // until you carry enough gemstones.
+    const open = isAltarOpen(next);
+    const running = isRunning(intent, next.stamina, next.exhausted);
+    const player = movePlayer(next.player, intent, deltaSeconds, {
+      speedFactor: running ? RUN_FACTOR : 1,
+      blocked: (p) => blockedBySeal(p, open),
+    });
+    next = {
+      ...next,
+      player,
+      zone: zoneAt(player),
+      running,
+      walkedSinceAmbush: next.walkedSinceAmbush + walkedToward(next.player, player),
+      ...updateStamina(next.stamina, next.exhausted, running, deltaSeconds),
+    };
+    if (!open && Math.hypot(player.x - ALTAR.x, player.z - ALTAR.z) <= ALTAR_ARENA_RADIUS + SEAL_FEEL_DISTANCE) {
+      next = { ...next, sealTouchedAt: nowMs };
+    }
 
     // Fear bleeds away — never while blind in Grave Sight.
     if (!next.graveSightActive) {
@@ -251,11 +358,23 @@ export function tickState(
     }
 
     next = { ...next, ghouls: tickGhouls(next.ghouls, worldView(next, nowMs), deltaSeconds) };
+    // Running feet carry: the hounds hear them like a whisper.
+    if (running && nowMs - next.lastRunNoiseAt >= RUN_NOISE_MS) {
+      next = {
+        ...next,
+        lastRunNoiseAt: nowMs,
+        ghouls: voiceGhouls(next.ghouls, worldView(next, nowMs), false),
+      };
+    }
+    next = withAmbush(next, nowMs, rand);
+    next = withHowls(next, nowMs);
+    next = withWails(next, deltaSeconds, nowMs);
+    next = withGemPickup(next, nowMs);
     next = withEncounters(next, deltaSeconds, nowMs);
     if (next.phase !== 'PLAY') return next;
 
-    // The altar, found at last.
-    if (Math.hypot(player.x - ALTAR.x, player.z - ALTAR.z) <= ALTAR_TRIGGER_RADIUS) {
+    // The altar, found at last — and open to you.
+    if (open && Math.hypot(player.x - ALTAR.x, player.z - ALTAR.z) <= ALTAR_TRIGGER_RADIUS) {
       return enterTrap(next, nowMs);
     }
   } else if (next.phase === 'TRAPPED') {
@@ -328,18 +447,23 @@ function handleSpell(
       next = castIgnite(next, timestamp);
       break;
     case 'silence':
+      // The hounds lose your trail; the Mourner loses her voice.
       next = {
         ...next,
         fearLevel: Math.max(FEAR_MIN, next.fearLevel - FEAR_SILENCE_REDUCTION),
         ghouls: next.ghouls.map((g) =>
-          g.archetype === 'WHISPER_HOUND'
+          g.archetype === 'WHISPER_HOUND' || g.archetype === 'MOURNER'
             ? { ...g, silencedUntil: timestamp + SILENCE_DURATION_MS }
             : g,
         ),
       };
       break;
     case 'reveal':
-      next = { ...next, revealUntil: timestamp + SPELLS.reveal.durationMs };
+      next = {
+        ...next,
+        revealUntil: timestamp + SPELLS.reveal.durationMs,
+        shadeExposedUntil: timestamp + SHADE_EXPOSED_MS,
+      };
       break;
     case 'rest':
       next = castRest(next, timestamp);
@@ -375,7 +499,7 @@ function beginVigil(state: GameState): GameState {
   return { ...state, phase: 'PLAY', player: START, zone: 'RING', ghouls: spawnGraveyard() };
 }
 
-/** Double-blink on the end screen: back to your post, everything asleep again. */
+/** Double-blink on the end screen: back to your post, everything asleep again, no gems. */
 function restartVigil(state: GameState, timestamp: number): GameState {
   if (timestamp - state.endedAt < RESTART_DELAY_MS) return state;
   return { ...initialState(), phase: 'PLAY', ghouls: spawnGraveyard() };
@@ -394,6 +518,8 @@ function castBegone(state: GameState, timestamp: number): GameState {
   const view = worldView(state, timestamp);
   const target = nearestInGaze(state.ghouls, view, SPELL_RANGE);
   if (target === null) return fizzle(state, 'NO_TARGET', timestamp);
+  // Bound in its shroud, the Pocong will not be moved by a word.
+  if (target.archetype === 'POCONG') return fizzle(state, 'UNMOVED', timestamp);
   const ghouls = state.ghouls.flatMap((g) => {
     if (g.id !== target.id) return [g];
     if (g.archetype === 'HOLLOW_DECOY') return [];
@@ -414,18 +540,115 @@ function castIgnite(state: GameState, timestamp: number): GameState {
     ghouls: state.ghouls.map((g) =>
       distanceTo(g, state.player) <= IGNITE_RADIUS ? { ...g, stunnedUntil: stunUntil } : g,
     ),
+    // The flare burns away any wail close enough to reach you.
+    wails: state.wails.filter(
+      (w) => Math.hypot(w.x - state.player.x, w.z - state.player.z) > IGNITE_RADIUS,
+    ),
   };
   if (state.phase === 'BOSS') next = repelBoss(next, BOSS_IGNITE_PUSH, timestamp + BOSS_STUN_MS);
   return next;
 }
 
-/** Lay a stunned creature in your gaze to rest — for good. */
+/**
+ * Lay a stunned creature in your gaze to rest — for good. It leaves its gemstone
+ * where it fell (a phantom leaves nothing). The Brute takes two: the first REST
+ * only breaks it, and it shakes off the stun.
+ * At the altar, with the boss bound by the dawn, REST is the last word.
+ */
 function castRest(state: GameState, timestamp: number): GameState {
+  if (state.phase === 'BOSS' && bossStage(state, timestamp) === 'BOUND') {
+    return finishBoss(state, timestamp);
+  }
   const view = worldView(state, timestamp);
   const stunned = state.ghouls.filter((g) => g.stunnedUntil > timestamp);
   const target = nearestInGaze(stunned, view, SPELL_RANGE);
   if (target === null) return fizzle(state, 'NO_TARGET', timestamp);
-  return { ...state, ghouls: state.ghouls.filter((g) => g.id !== target.id) };
+
+  if (target.wounds > 1) {
+    return {
+      ...state,
+      ghouls: state.ghouls.map((g) =>
+        g.id === target.id
+          ? { ...g, wounds: g.wounds - 1, stunnedUntil: 0, startledAt: timestamp }
+          : g,
+      ),
+    };
+  }
+  const ghouls = state.ghouls.filter((g) => g.id !== target.id);
+  if (!dropsGem(target.archetype)) {
+    // Only the guardians carry a gemstone: this one leaves nothing behind.
+    return { ...state, ghouls, restNoGemAt: timestamp };
+  }
+  return {
+    ...state,
+    ghouls,
+    looseGems: [...state.looseGems, makeGem(target.archetype, target, timestamp)],
+  };
+}
+
+/** Wanderers left far behind lose you; and now and then, one appears out of nowhere. */
+function withAmbush(state: GameState, now: number, rand: () => number): GameState {
+  const kept = loseWanderers(state.ghouls, state.player);
+  const r = maybeAmbush(
+    kept,
+    state.player,
+    state.player.heading + state.headYaw,
+    { walked: state.walkedSinceAmbush, lastAt: state.lastAmbushAt, lastKind: state.lastAmbushKind },
+    now,
+    rand,
+  );
+  if (r.spawned === null) return kept.length === state.ghouls.length ? state : { ...state, ghouls: kept };
+  return {
+    ...state,
+    ghouls: r.ghouls,
+    walkedSinceAmbush: 0,
+    lastAmbushAt: now,
+    lastAmbushKind: r.spawned.archetype,
+  };
+}
+
+// ── The howl, the wail, the gems ───────────────────────────────────────────
+
+/** A Howler's howl wakes the dead around it — and you hear every one. */
+function withHowls(state: GameState, now: number): GameState {
+  const h = howl(state.ghouls, worldView(state, now));
+  if (!h.howled) return state;
+  return {
+    ...state,
+    ghouls: h.ghouls,
+    howlAt: now,
+    fearLevel: Math.min(FEAR_MAX, state.fearLevel + HOWL_FEAR),
+  };
+}
+
+/** Mourners let their wails go; wails fly; a wail that reaches you hurts. */
+function withWails(state: GameState, dt: number, now: number): GameState {
+  const thrown = throwWails(state.ghouls, worldView(state, now));
+  const flown = moveWails([...state.wails, ...thrown.wails], state.player, dt);
+  const next: GameState = { ...state, ghouls: thrown.ghouls, wails: flown.wails };
+  if (flown.hits === 0) return next;
+  return {
+    ...next,
+    wailHitAt: now,
+    fearLevel: Math.min(FEAR_MAX, next.fearLevel + WAIL_FEAR * flown.hits),
+    lanternFuel: Math.max(0, next.lanternFuel - WAIL_FUEL * flown.hits),
+  };
+}
+
+/** Walk over a gemstone and it is yours. Enough of them and the altar opens. */
+function withGemPickup(state: GameState, now: number): GameState {
+  if (state.looseGems.length === 0) return state;
+  const { taken, left } = pickUpGems(state.looseGems, state.player);
+  if (taken.length === 0) return state;
+  const gems = [...state.gems, ...taken.map((g) => g.kind)];
+  const opensNow = state.altarOpenedAt === 0 && gems.length >= GEMS_TO_OPEN_ALTAR;
+  return {
+    ...state,
+    gems,
+    looseGems: left,
+    gemPickedAt: now,
+    altarOpenedAt: opensNow ? now : state.altarOpenedAt,
+  };
 }
 
 // ── Encounters: who reached you ───────────────────────────────────────────
@@ -435,6 +658,7 @@ function castRest(state: GameState, timestamp: number): GameState {
  * too close — and a killer within reach ends the run.
  */
 function withEncounters(state: GameState, dt: number, now: number): GameState {
+  if (state.phase === 'WIN' || state.phase === 'DEFEAT') return state;
   let fear = state.fearLevel;
   let ghostTouchAt = state.ghostTouchAt;
   let decoyShriekAt = state.decoyShriekAt;

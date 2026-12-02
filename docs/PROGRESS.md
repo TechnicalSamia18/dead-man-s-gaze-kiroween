@@ -101,10 +101,31 @@ Design change agreed with Samia: the player walks the graveyard; the altar is hi
 - Perf (Dec 2, from the audit): light pool cut to 6, opt-in shadow casters, 1024 shadow map.
 - Docs (Dec 2): README, story lore, gameplay loop, features, PRD, world, player, actions, tech stack, brief and the horror-tone / performance steering rewritten for the free-roam game; the Nov 28–30 planning docs marked historical.
 
+## ✅ Stage 3c — Guardians, gemstones, the sealed altar (Dec 2)
+
+Samia's story for the night, built in the World lane only:
+
+- **Opening**: title "press Enter"; the gate's sound is now a metallic, creaking iron gate (`sfx.ts`); subtitles "The gate… it's opening on its own." / "Something in there is pulling me in — my feet won't stop." No monster in sight at the start; free to walk anywhere.
+- **Five guardians, one place each** (`world.ts` `SPAWNS` holds only these), each with a unique gem, using the new GLBs:
+  - Shade (chapel): invisible and can't be held until REVEAL. REVEAL shows it for 6 s (`SHADE_EXPOSED_MS`), so REVEAL → IGNITE → REST fits the 1.5 s cooldown (bug found in playtest: with 3 s it could never be killed).
+  - Mourner (roulette): ranged; keeps 14–22 m off and throws wails when unwatched (fear +20, fuel −20). SILENCE stops her; IGNITE burns nearby wails (`wailVisuals.ts`).
+  - Howler (Dead Wood): lunges on blink; howls when unwatched, waking sleepers within 30 m.
+  - Pocong (crypts): hops on blink / when unwatched; BEGONE fizzles (`UNMOVED`).
+  - Brute (before the altar): ignores gaze; needs two RESTs.
+- **Wanderers** (`src/game/ambush.ts`): stones, crawlers, hounds, ghost, decoys appear out of sight (13–18 m) after 26 m walked and ≥14 s, at most 2, never in the ring or by the altar, lost beyond 45 m. They drop no gem; the first one laid to rest says "Ohh… so not all of them have a gemstone."
+- **Gems** (`src/game/gems.ts`, `src/render/gemVisuals.ts`): Samia's gem models (5 CC-BY files, in CREDITS); walk over one to take it; HUD shows the count.
+- **Altar seal**: red wall + gate around the clearing; the gate doors vanish at 5 gems; movement blocked until then. Touching it says "Why can't I get to the altar? I have N of the stones… I need five." (urgent, so it isn't queued behind the zone line).
+- **Boss**: you can't move or blink. Blink 1 breaks the ward, blink 2 kills. A full dawn meter binds it; say REST within 7 s to win, or it breaks free at 35 %.
+- **Run**: Shift, 1.75×, stamina drains/regens, exhausted at 0; footfalls alert hounds.
+- **Danger edges**: screen sides go red when a killer is within 7 m, fear > 65, the boss closes in or a wail is near.
+- **Spider (Whisper-Hound)**: bigger (2 m), correct eyes/animation.
+- **Models** (`scripts/build-assets.mjs`): new `crop` option (pocong cut off its diorama base) and `opaque` option (howler's see-through material → alpha mask). Facing fixed for shade and pocong; howler 2.2 m.
+- Subtitles say numbers as words (`spoken()` in `monologue.ts`).
+- Story lore rewritten for guardians + wanderers.
+- Tests: `tests/gemsAndMonsters.test.ts`; 235 passing, typecheck clean. Checked headlessly: intro, every guardian, gems, seal, boss.
+
 ## 🔜 Next Up
 
-- [ ] New monsters from `howler`, `mourner`, `pocong`, `shade`, `brute` GLBs (in progress) — unique behaviours, one ranged attacker
-- [ ] Run (Shift + move) with stamina and noise; gate subtitle (pulled in); metal gate sound
 - [ ] Playtest the walk end to end and tune: wake radii, crawler speed, boss hold time, route density / frame rate
 - [ ] `src/audio/audioEngine.ts` — **Person A is building this**; fold in `sfx.ts` and `stateSounds.ts` (+ footsteps, ghost scream, crawler skitter)
 - [ ] Stage 5: cross-laptop test, deploy (static), demo video, Devpost write-up

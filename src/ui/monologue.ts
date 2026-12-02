@@ -11,8 +11,11 @@
 import type { GameState } from '../game/stateMachine';
 import type { GhoulArchetype } from '../game/ghoulAI';
 import type { ZoneId } from '../game/world';
+import { GEMS_TO_OPEN_ALTAR } from '../game/world';
 import { distanceTo } from '../game/ghoulAI';
 import { LANTERN_IGNITE_COST } from '../config/constants';
+import { introStage } from '../render/intro';
+import type { IntroStage } from '../render/intro';
 
 const LINE_MS = 4200;
 const GAP_MS = 400;
@@ -31,6 +34,17 @@ const WAKE_LINES: Record<GhoulArchetype, string> = {
   CRAWLER: "Don't look away. Whatever happens — don't look away from it.",
   WHISPER_HOUND: "It has no eyes. It's hunting by sound.",
   WAILING_GHOST: "Who's there? …A girl? Out here?",
+  POCONG: "Wrapped like a corpse… and it hops. Every time I blink, it's closer.",
+  SHADE: "Something cold just moved past me. I can't see it… I have to reveal it.",
+  MOURNER: 'A woman, far off, wailing. Her scream — it\'s coming for me.',
+  HOWLER: "If that thing howls, everything here wakes. Don't take your eyes off it.",
+  BRUTE: "It doesn't care that I'm watching. It just keeps coming.",
+};
+
+/** The gate, before the vigil begins: what you think as the graveyard takes you in. */
+const INTRO_LINES: Partial<Record<IntroStage, [string, string]>> = {
+  OPENING: ['gate-open', "The gate… it's opening on its own."],
+  WALKING: ['gate-pull', "Something in there is pulling me in — my feet won't stop."],
 };
 
 interface Voice {
@@ -39,6 +53,7 @@ interface Voice {
   showingUntil: number;
   spoken: Set<string>;
   prev: GameState | null;
+  intro: IntroStage;
 }
 
 let _v: Voice | null = null;
@@ -49,7 +64,7 @@ export function initMonologue(parent: HTMLElement): () => void {
   el.setAttribute('role', 'status');
   el.setAttribute('aria-live', 'polite');
   parent.appendChild(el);
-  _v = { el, queue: [], showingUntil: 0, spoken: new Set(), prev: null };
+  _v = { el, queue: [], showingUntil: 0, spoken: new Set(), prev: null, intro: introStage() };
   return () => {
     el.remove();
     _v = null;
@@ -72,6 +87,14 @@ export function updateMonologue(state: GameState): void {
     v.spoken.clear();
     v.queue.length = 0;
   }
+  // The gate opening by itself, and the pull through it.
+  const stage = introStage();
+  if (stage !== v.intro) {
+    v.intro = stage;
+    const line = INTRO_LINES[stage];
+    if (line !== undefined) say(v, line[0], line[1], true);
+  }
+
   if (prev !== null) listen(v, prev, state, now);
 
   // Show the next line when the current one has had its time.
@@ -120,13 +143,21 @@ function listen(v: Voice, prev: GameState, s: GameState, now: number): void {
     if (line !== undefined) say(v, `zone:${s.zone}`, line);
   }
 
-  // Something wakes up near you
+  // Something wakes up near you — or is suddenly there, already awake
   for (const g of s.ghouls) {
     if (!g.awake) continue;
     const before = prev.ghouls.find((p) => p.id === g.id);
-    if (before !== undefined && !before.awake) {
+    if (before === undefined || !before.awake) {
+      if (before === undefined && g.wanderer) {
+        say(v, 'ambush', "Where did that come from? It wasn't there a moment ago.", true);
+      }
       say(v, `wake:${g.archetype}`, WAKE_LINES[g.archetype]);
     }
+  }
+
+  // Laid to rest — and nothing left behind
+  if (s.restNoGemAt !== prev.restNoGemAt && s.restNoGemAt > 0) {
+    say(v, 'no-gem', 'Ohh… so not all of them have a gemstone.', true);
   }
 
   // The first blink that moves something
@@ -165,6 +196,39 @@ function listen(v: Voice, prev: GameState, s: GameState, now: number): void {
   } else if (s.lanternFuel < LANTERN_IGNITE_COST && prev.lanternFuel >= LANTERN_IGNITE_COST) {
     say(v, 'fuel-low', 'The flame is so low. I have to make it last.');
   }
+  if (s.spellFizzle === 'UNMOVED' && s.spellFizzleAt !== prev.spellFizzleAt) {
+    say(v, 'unmoved', "It won't move. The word just slides off its shroud.");
+  }
+  if (s.exhausted && !prev.exhausted) say(v, 'winded', "I can't breathe… I have to stop running.");
+
+  // The things they do to you from afar
+  if (s.wailHitAt !== prev.wailHitAt)
+    say(v, 'wail-hit', "Her scream went right through me— the lantern's guttering.", true);
+  if (s.howlAt !== prev.howlAt) say(v, 'howl', 'That howl… everything out there heard it.', true);
+
+  // The gemstones, and the altar that wants them
+  if (s.gems.length > prev.gems.length) {
+    if (s.gems.length === 1) {
+      say(
+        v,
+        'gem-1',
+        `A stone, still warm… glowing. The altar wants these. I need ${spoken(GEMS_TO_OPEN_ALTAR)}.`,
+      );
+    }
+    if (s.gems.length === GEMS_TO_OPEN_ALTAR) {
+      say(v, 'gem-all', 'Five. The stones are singing. The altar will let me in now.', true);
+    }
+  }
+  if (s.sealTouchedAt !== prev.sealTouchedAt && s.gems.length < GEMS_TO_OPEN_ALTAR) {
+    say(
+      v,
+      `seal:${s.gems.length}`,
+      s.gems.length === 0
+        ? `Why can't I get to the altar? It wants the stones… ${spoken(GEMS_TO_OPEN_ALTAR)} of them.`
+        : `Why can't I get to the altar? I have ${spoken(s.gems.length)} of the stones… I need ${spoken(GEMS_TO_OPEN_ALTAR)}.`,
+      true, // shown the moment you hit the seal, ahead of the zone and creature lines
+    );
+  }
 
   // The altar takes you
   if (s.phase === 'TRAPPED' && prev.phase !== 'TRAPPED') {
@@ -180,7 +244,16 @@ function listen(v: Voice, prev: GameState, s: GameState, now: number): void {
     now >= s.bossTimerStart &&
     (prev.bossTimerStart === null || now - 50 < s.bossTimerStart + 200)
   ) {
-    say(v, 'boss-rule', 'If I look away it moves. I have to hold its eyes until dawn.');
+    say(v, 'boss-rule', "If I look away it moves. Hold its eyes until dawn — and don't blink.");
+  }
+  if (s.phase === 'BOSS' && s.bossBlinkCount > prev.bossBlinkCount && s.bossBlinkCount === 1) {
+    say(v, 'ward', "I blinked— it's on me. I can't blink again. I can't.", true);
+  }
+  if (s.phase === 'BOSS' && s.bossBoundAt > 0 && prev.bossBoundAt === 0) {
+    say(v, `bound:${s.bossBoundAt}`, "Dawn has it — it can't move! The last word… Rest!", true);
+  }
+  if (s.phase === 'BOSS' && s.bossBoundAt === 0 && prev.bossBoundAt > 0) {
+    say(v, `free:${prev.bossBoundAt}`, "Too slow — it's tearing free!", true);
   }
   if (s.bossSummons > prev.bossSummons)
     say(v, `summon:${s.bossSummons}`, 'More of them — behind me!', true);
@@ -192,4 +265,10 @@ function listen(v: Voice, prev: GameState, s: GameState, now: number): void {
       true,
     );
   }
+}
+
+/** The inner voice says numbers as words ("five", not "5"). */
+function spoken(n: number): string {
+  const words = ['none', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'];
+  return words[n] ?? String(n);
 }

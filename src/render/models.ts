@@ -13,10 +13,21 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 
-export type CreatureKey = 'golem' | 'stalker' | 'spider' | 'ghost' | 'warden';
+export type CreatureKey =
+  | 'golem'
+  | 'stalker'
+  | 'spider'
+  | 'ghost'
+  | 'warden'
+  | 'howler'
+  | 'mourner'
+  | 'pocong'
+  | 'shade'
+  | 'brute';
 export type SetPieceKey = 'chapel' | 'entrance' | 'altar' | 'statue' | 'pumpkin' | 'arena';
 export type KitKey = 'cemetery' | 'props' | 'darkest' | 'tree' | 'lamp' | 'roulette';
-export type ModelKey = CreatureKey | SetPieceKey | KitKey;
+export type GemKey = 'gemBlue' | 'gemFrost' | 'gemGreen' | 'gemBone' | 'gemFire';
+export type ModelKey = CreatureKey | SetPieceKey | KitKey | GemKey;
 
 interface ModelSpec {
   readonly url: string;
@@ -31,6 +42,11 @@ interface ModelSpec {
    * Some models ship clips that walk the root away — those must be left out.
    */
   readonly loop?: readonly string[];
+  /**
+   * Hold one frame of a clip instead of looping it: a rigged model with no idle
+   * would otherwise stand in its bind pose (often a T-pose).
+   */
+  readonly pose?: { readonly clip: string; readonly at: number };
 }
 
 const BASE = '/assets/models/';
@@ -42,13 +58,30 @@ const SPECS: Record<ModelKey, ModelSpec> = {
   stalker: { url: `${BASE}shadow_stalker.glb`, height: 2.4, yaw: -Math.PI / 2 },
   // Two rigs in one file: spider legs (Armature.001) + humanoid body (Armature.006).
   // The third clip (Armature|mixamo) walks the model off into the distance.
+  // The bounds include the spider legs above its back; at 2 m the body itself
+  // stands about as tall as a person (it was 1.3 m — far too small).
   spider: {
     url: `${BASE}monster_spider.glb`,
-    height: 1.3,
+    height: 2.0,
     loop: ['Armature.001Action', 'Armature.006'],
   },
   ghost: { url: `${BASE}ghost.glb`, height: 2.1 },
   warden: { url: `${BASE}gravekeeper.glb`, height: 2.6 },
+  // A crouching shadow beast: at 1.6 m it read as a small black blob in the fog.
+  howler: { url: `${BASE}howler.glb`, height: 2.2, loop: ['battle_idle'] },
+  // Her only clip is a sprint: held mid-stride, she is caught running at you.
+  mourner: { url: `${BASE}mourner.glb`, height: 1.9, pose: { clip: 'RunFast', at: 0.18 } },
+  // Modelled facing +X, like the stalker.
+  pocong: { url: `${BASE}pocong.glb`, height: 1.9, yaw: -Math.PI / 2 },
+  // Modelled facing −Z: turned round so it faces the player, not shows its back.
+  shade: { url: `${BASE}shade.glb`, height: 2.8, yaw: Math.PI },
+  brute: { url: `${BASE}brute.glb`, height: 3.6 },
+  // The guardians' gemstones (stuff/new/gemstones)
+  gemBlue: { url: `${BASE}gem_crystal_01.glb`, height: 0.34 },
+  gemFrost: { url: `${BASE}gem_crystal_03.glb`, height: 0.34 },
+  gemGreen: { url: `${BASE}gem_crystal_05.glb`, height: 0.34 },
+  gemBone: { url: `${BASE}gem_crystal_07.glb`, height: 0.34 },
+  gemFire: { url: `${BASE}gem_fiery.glb`, height: 0.4 },
   chapel: { url: `${BASE}chapel_ruin.glb`, height: 13 },
   entrance: { url: `${BASE}graveyard_entrance.glb`, height: 5 },
   altar: { url: `${BASE}sacrificial_altar.glb`, height: 1.9 },
@@ -121,6 +154,14 @@ export function loopClips(key: ModelKey): THREE.AnimationClip[] {
   return modelAnimations(key).filter((c) => wanted.some((w) => c.name.includes(w)));
 }
 
+/** The clip and time to hold as a still pose (see ModelSpec.pose), or null. */
+export function poseClip(key: ModelKey): { clip: THREE.AnimationClip; at: number } | null {
+  const pose = SPECS[key].pose;
+  if (pose === undefined) return null;
+  const clip = modelAnimations(key).find((c) => c.name.includes(pose.clip));
+  return clip === undefined ? null : { clip, at: Math.min(pose.at, clip.duration) };
+}
+
 /** Names of the props inside a kit (its top-level nodes). */
 export function kitPropNames(kit: KitKey): string[] {
   const m = _loaded.get(kit);
@@ -159,6 +200,11 @@ const CASTS_SHADOW: ReadonlySet<ModelKey> = new Set<ModelKey>([
   'stalker',
   'spider',
   'warden',
+  'howler',
+  'mourner',
+  'pocong',
+  'shade',
+  'brute',
   'chapel',
   'entrance',
   'altar',

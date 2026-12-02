@@ -85,40 +85,44 @@ export type CreatureKind =
   | 'HOLLOW_DECOY' // golem-shaped phantom — terrifies, cannot kill
   | 'CRAWLER' // stalker — rushes you whenever you are not looking at it
   | 'WHISPER_HOUND' // spider-thing — hunts by sound
-  | 'WAILING_GHOST'; // the bloodied girl — appears right in front of you when you blink
+  | 'WAILING_GHOST' // the bloodied girl — appears right in front of you when you blink
+  | 'POCONG' // the shrouded corpse — hops at you; bound too tight for BEGONE to move it
+  | 'SHADE' // a shadow — unseen unless revealed, drifts at you until you see it
+  | 'MOURNER' // the hooded woman — keeps her distance and hurls her wail at you
+  | 'HOWLER' // the long beast — its howl wakes the dead; lunges hard when you blink
+  | 'BRUTE'; // the giant — your gaze means nothing to it; it never stops walking
 
 export interface Spawn {
   readonly kind: CreatureKind;
   readonly at: Point;
 }
 
-/** Hand-placed encounters, getting nastier the deeper you go. */
+/**
+ * The guardians: one kind in each place on the way, and only they carry a
+ * gemstone. The Old Rows, where you arrive, are empty: nothing is in sight at first.
+ * Everything else (stones, crawlers, hounds, the girl, the phantoms) is not
+ * placed: it appears out of nowhere as you go (see ambush.ts).
+ */
 export const SPAWNS: readonly Spawn[] = [
-  // The Old Rows — learn the rule: they move when you blink
-  { kind: 'WEEPING_STONE', at: { x: -9, z: -10 } },
-  { kind: 'WEEPING_STONE', at: { x: 11, z: -15 } },
-  { kind: 'HOLLOW_DECOY', at: { x: -14, z: 4 } },
-  // The Broken Chapel — she waits inside
-  { kind: 'WAILING_GHOST', at: { x: 0, z: -50 } },
-  { kind: 'WEEPING_STONE', at: { x: -9, z: -44 } },
-  { kind: 'WEEPING_STONE', at: { x: 10, z: -52 } },
-  // The Devil's Roulette — the crawlers
-  { kind: 'CRAWLER', at: { x: -40, z: -92 } },
-  { kind: 'CRAWLER', at: { x: -20, z: -96 } },
-  { kind: 'WEEPING_STONE', at: { x: -34, z: -76 } },
-  { kind: 'HOLLOW_DECOY', at: { x: -24, z: -80 } },
-  // The Dead Wood — hounds that hear you, and her again
-  { kind: 'WHISPER_HOUND', at: { x: -12, z: -122 } },
-  { kind: 'WHISPER_HOUND', at: { x: 6, z: -136 } },
-  { kind: 'WAILING_GHOST', at: { x: -6, z: -140 } },
-  { kind: 'CRAWLER', at: { x: 10, z: -118 } },
-  // The Crypt Yards — everything at once
-  { kind: 'WEEPING_STONE', at: { x: 10, z: -162 } },
-  { kind: 'WEEPING_STONE', at: { x: 26, z: -172 } },
-  { kind: 'CRAWLER', at: { x: 24, z: -160 } },
-  { kind: 'WHISPER_HOUND', at: { x: 12, z: -178 } },
-  { kind: 'HOLLOW_DECOY', at: { x: 20, z: -180 } },
+  { kind: 'SHADE', at: { x: 6, z: -58 } }, // inside the Broken Chapel
+  { kind: 'MOURNER', at: { x: -40, z: -94 } }, // at the Devil's Roulette
+  { kind: 'HOWLER', at: { x: 4, z: -127 } }, // in the Dead Wood
+  { kind: 'POCONG', at: { x: 22, z: -165 } }, // among the coffins of the Crypt Yards
+  { kind: 'BRUTE', at: { x: 8, z: -186 } }, // on the last stretch, guarding the altar
 ];
+
+// ── The altar's seal ──────────────────────────────────────────────────────
+
+/** Gemstones you must carry before the altar lets you in. */
+export const GEMS_TO_OPEN_ALTAR = 5;
+/** The seal is a wall at the edge of the clearing; this is how thick it is. */
+export const ALTAR_SEAL_THICKNESS = 0.6;
+
+/** While the altar is sealed, nothing may cross into its clearing. */
+export function blockedBySeal(p: Point, open: boolean): boolean {
+  if (open) return false;
+  return Math.hypot(p.x - ALTAR.x, p.z - ALTAR.z) < ALTAR_ARENA_RADIUS + ALTAR_SEAL_THICKNESS;
+}
 
 // ── Where you can walk ────────────────────────────────────────────────────
 

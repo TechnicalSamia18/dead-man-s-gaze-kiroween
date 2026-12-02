@@ -5,11 +5,17 @@
  *   TRAPPED  You reach the altar and your body is no longer yours: it walks you
  *            to the stone and turns you to face it. The clearing seals.
  *   RISING   It climbs out of the ground behind the altar. Blinks are forgiven.
- *   FIGHT    While you hold it in your gaze it is frozen, and the dawn meter
- *            fills. Look away — or close your eyes — and it circles to your back
- *            and closes in. Every blink, it lunges. At a third and two-thirds of
- *            the meter it shrieks and calls crawlers out of the ground.
- *            It reaches you: DEFEAT. The meter fills: WIN, at dawn.
+ *   FIGHT    You cannot move, and you must not blink. While you hold it in your
+ *            gaze it is frozen, and the dawn meter fills. Look away — or close
+ *            your eyes — and it circles to your back and closes in. At a third
+ *            and two-thirds of the meter it shrieks and calls crawlers out of
+ *            the ground.
+ *            Blink once and your ward breaks: it is suddenly on you. Blink
+ *            again and it takes you.
+ *   BOUND    The meter is full: dawn holds it. Speak the last word — REST — to
+ *            lay it in the earth for good (WIN). Hesitate too long and it tears
+ *            free, and the meter falls back.
+ *            It reaches you: DEFEAT.
  */
 
 import { ALTAR, ALTAR_STAND, ALTAR_ARENA_RADIUS } from './world';
@@ -32,10 +38,19 @@ export const BOSS_BEGONE_PUSH = 2.5;
 export const BOSS_STUN_MS = 3000;
 /** Meter fractions at which it shrieks and summons crawlers. */
 export const SUMMON_AT: readonly number[] = [1 / 3, 2 / 3];
+/** Blinks it forgives: the first breaks your ward; the next one is your last. */
+export const BOSS_BLINKS_ALLOWED = 1;
+/** When your ward breaks it is suddenly this close (or closer, if it already was). */
+export const BOSS_WARD_BREAK_DISTANCE = 4.2;
+/** Once bound at dawn, how long you have to speak REST before it tears free. */
+export const BOSS_BIND_MS = 7000;
+/** Torn free, the meter falls back to this much still needed. */
+export const BOSS_BREAK_FREE_REMAINING = 0.35;
 
-export type BossStage = 'RISING' | 'FIGHT';
+export type BossStage = 'RISING' | 'FIGHT' | 'BOUND';
 
 export function bossStage(state: GameState, nowMs: number): BossStage {
+  if (state.bossBoundAt > 0) return 'BOUND';
   return state.bossTimerStart !== null && nowMs >= state.bossTimerStart ? 'FIGHT' : 'RISING';
 }
 
@@ -62,8 +77,10 @@ export function enterTrap(state: GameState, timestamp: number): GameState {
     trappedAt: timestamp,
     graveSightActive: false,
     eyeState: 'OPEN',
+    running: false,
     // Everything else in the graveyard falls still and silent.
     ghouls: [],
+    wails: [],
   };
 }
 
@@ -98,21 +115,36 @@ export function enterBoss(state: GameState, timestamp: number): GameState {
     bossDistance: BOSS_START_DISTANCE,
     bossStunnedUntil: 0,
     bossSummons: 0,
+    bossBoundAt: 0,
   };
 }
 
-/** A blink in the fight: it lunges. */
+/**
+ * A blink at the altar. You must not blink: the first one breaks your ward and
+ * it is suddenly on you; the next one ends the night. Forgiven while it is still
+ * rising, or while IGNITE has it stunned.
+ */
 export function bossBlink(state: GameState, timestamp: number): GameState {
   if (bossStage(state, timestamp) === 'RISING' || state.bossStunnedUntil > timestamp) return state;
-  return withCatch(
-    {
-      ...state,
-      bossDistance: state.bossDistance - BOSS_LUNGE,
-      bossBlinkCount: state.bossBlinkCount + 1,
-      bossSurgeAt: timestamp,
-    },
-    timestamp,
-  );
+  const blinks = state.bossBlinkCount + 1;
+  if (blinks > BOSS_BLINKS_ALLOWED) {
+    return withCatch({ ...state, bossBlinkCount: blinks, bossDistance: 0, bossSurgeAt: timestamp }, timestamp);
+  }
+  return {
+    ...state,
+    bossBlinkCount: blinks,
+    bossDistance: Math.max(
+      BOSS_CATCH_DISTANCE + 0.5,
+      Math.min(state.bossDistance - BOSS_LUNGE, BOSS_WARD_BREAK_DISTANCE),
+    ),
+    bossSurgeAt: timestamp,
+  };
+}
+
+/** The last word. Bound at dawn, REST lays it in the earth: the night is won. */
+export function finishBoss(state: GameState, timestamp: number): GameState {
+  if (bossStage(state, timestamp) !== 'BOUND') return state;
+  return { ...state, phase: 'WIN', endedAt: timestamp };
 }
 
 /** Spells against it. IGNITE stuns and drives it back; BEGONE shoves it. */
@@ -126,14 +158,25 @@ export function repelBoss(state: GameState, metres: number, stunUntil: number): 
 
 /** Per-frame during the fight. */
 export function tickBoss(state: GameState, dt: number, nowMs: number): GameState {
-  if (bossStage(state, nowMs) === 'RISING') return state;
+  const stage = bossStage(state, nowMs);
+  if (stage === 'RISING') return state;
+  if (stage === 'BOUND') {
+    // Held by the dawn. Too slow with the last word and it tears itself free.
+    if (nowMs - state.bossBoundAt < BOSS_BIND_MS) return state;
+    return {
+      ...state,
+      bossBoundAt: 0,
+      bossTimerRemaining: BOSS_HOLD_MS * BOSS_BREAK_FREE_REMAINING,
+      bossSurgeAt: nowMs,
+    };
+  }
   let next = state;
 
   if (bossInGaze(state)) {
     // Held. The dawn meter fills.
     const remaining = Math.max(0, state.bossTimerRemaining - dt * 1000);
     next = { ...next, bossTimerRemaining: remaining };
-    if (remaining <= 0) return { ...next, phase: 'WIN', endedAt: nowMs };
+    if (remaining <= 0) return { ...next, bossBoundAt: nowMs };
     next = maybeSummon(next, nowMs);
   } else if (state.bossStunnedUntil <= nowMs) {
     // Unwatched: it circles toward your back and closes in.

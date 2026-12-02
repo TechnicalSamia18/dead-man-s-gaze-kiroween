@@ -5,16 +5,28 @@
  *   ↑ / ↓   walk forward / back
  *   ← / →   step sideways
  *   A / D   turn left / right
+ *   Shift   run (while walking forward, until your breath runs out)
  *
  * Movement is World-lane input, not one of the eight Senses events: the game
  * reads the current intent every frame (see main.ts → tickState).
+ * Shift + 1–5 still shouts a spell (src/input/keyboardFallback.ts): that only
+ * reads the digit keys, so running and shouting never clash.
  */
 
 import type { MoveIntent } from '../game/player';
 
 const held = new Set<string>();
 
-const CODES = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyA', 'KeyD']);
+const CODES = new Set([
+  'ArrowUp',
+  'ArrowDown',
+  'ArrowLeft',
+  'ArrowRight',
+  'KeyA',
+  'KeyD',
+  'ShiftLeft',
+  'ShiftRight',
+]);
 
 function onDown(e: KeyboardEvent): void {
   if (!CODES.has(e.code)) return;
@@ -50,5 +62,6 @@ export function readIntent(): MoveIntent {
     forward: axis('ArrowUp', 'ArrowDown'),
     strafe: axis('ArrowRight', 'ArrowLeft'),
     turn: axis('KeyD', 'KeyA'),
+    run: held.has('ShiftLeft') || held.has('ShiftRight'),
   };
 }

@@ -12,6 +12,7 @@ import {
   FEAR_DECAY_PER_SECOND,
 } from '../config/constants';
 import type { GameState } from './stateMachine';
+import { isKiller } from './ghoulAI';
 
 // ── Fear event types ───────────────────────────────────────────────────────
 
@@ -92,6 +93,34 @@ export function heartbeatRate(fearLevel: number): number {
 /** Returns film grain opacity 0–1 from fear level. */
 export function grainFromFear(fearLevel: number): number {
   return 0.08 + (fearLevel / 100) * 0.12;
+}
+
+/** Within this distance an awake killer starts to turn the edges of the screen red. */
+export const DANGER_RADIUS = 7;
+
+/**
+ * How much danger you are in, 0–1 — the red at the edges of the screen.
+ * The worst of: something that can kill you closing in, the boss closing in,
+ * a wail about to reach you, or plain terror.
+ */
+export function dangerLevel(state: GameState): number {
+  const px = state.player.x;
+  const pz = state.player.z;
+  // Fear alone only tints the edges once you are badly frightened.
+  let danger = clamp((state.fearLevel - 65) / 35, 0, 1) * 0.45;
+
+  for (const g of state.ghouls) {
+    if (!g.awake || !isKiller(g.archetype)) continue;
+    const d = Math.hypot(g.x - px, g.z - pz);
+    danger = Math.max(danger, 1 - d / DANGER_RADIUS);
+  }
+  if (state.phase === 'BOSS') {
+    danger = Math.max(danger, clamp(1 - (state.bossDistance - 2.4) / 9, 0, 1));
+  }
+  for (const w of state.wails) {
+    if (Math.hypot(w.x - px, w.z - pz) < 6) danger = Math.max(danger, 0.6);
+  }
+  return clamp(danger, 0, 1);
 }
 
 // ── Helpers ────────────────────────────────────────────────────────────────
