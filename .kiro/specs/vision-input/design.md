@@ -79,6 +79,12 @@ FaceLandmarker returns a 4×4 `facialTransformationMatrixes` row-major matrix.
 Yaw (rotation about Y) is extracted as `Math.atan2(m[8], m[10])` (column-major
 OpenGL convention used by MediaPipe).
 
+**Sign convention:** `HEAD_YAW.angleRad` is positive when the player turns their
+head to their own right, the same as the player's heading in `src/game/player.ts`.
+MediaPipe's `atan2(m[8], m[10])` has the opposite sign for an unmirrored webcam,
+so `extractYaw` negates it. (Found in a live test: before the negation, turning the
+head left turned the view right.)
+
 Low-pass filter: `smoothedYaw = α * rawYaw + (1 - α) * smoothedYaw` where
 `α = 0.25` (configurable via `constants.ts` once agreed with Person B).
 

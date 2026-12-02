@@ -52,12 +52,27 @@ describe('extractYaw', () => {
     expect(extractYaw(m)).toBeCloseTo(0, 10);
   });
 
-  it('extracts a non-zero yaw correctly', () => {
+  it('extracts a non-zero yaw correctly (negated MediaPipe yaw)', () => {
     const m = Array(16).fill(0) as number[];
-    // atan2(1, 0) = π/2
+    // MediaPipe yaw atan2(1, 0) = π/2; the game convention is its negation.
     m[8] = 1;
     m[10] = 0;
-    expect(extractYaw(m)).toBeCloseTo(Math.PI / 2, 10);
+    expect(extractYaw(m)).toBeCloseTo(-Math.PI / 2, 10);
+  });
+
+  it('matches the game convention: positive = head turned to the player\u2019s right', () => {
+    // A face turned by angle a about Y has m[8] = sin(a), m[10] = cos(a) in
+    // MediaPipe's matrix. With an unmirrored webcam, a > 0 is the player
+    // turning to their own LEFT (confirmed live), so extractYaw must give < 0,
+    // and turning right (a < 0) must give > 0, like a positive player heading.
+    const facing = (a: number): number[] => {
+      const m = Array(16).fill(0) as number[];
+      m[8] = Math.sin(a);
+      m[10] = Math.cos(a);
+      return m;
+    };
+    expect(extractYaw(facing(0.4))).toBeCloseTo(-0.4, 10); // head turned left
+    expect(extractYaw(facing(-0.4))).toBeCloseTo(0.4, 10); // head turned right
   });
 });
 

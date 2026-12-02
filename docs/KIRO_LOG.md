@@ -240,3 +240,12 @@ steering, MCP, property-based testing, powers.
   Playwright (`?visionWorker=0`: CSP violation logged, 84 HEAD_YAW events in 10 s). A page-wide
   wrapper would sit in front of the three.js loaders and Vite's requests for no extra
   protection. The README now says which mechanism covers which path.
+## 2026-12-02 (head-yaw direction)
+- Live test (Samia's report, then Abdullah): turning the head left turned the view right.
+  Cause: `extractYaw` passed on MediaPipe's sign (`atan2(m[8], m[10])`), which is positive
+  for a head turned left on an unmirrored webcam, while the game's heading is positive to the
+  right. No spec, test or contract had defined the direction. Fixed by negating it in
+  `headYaw.ts`; a new test pins the convention (head turned right gives positive HEAD_YAW).
+  Confirmed live after the fix.
+- Lesson: the unit test checked the formula, not the meaning. A sign convention belongs in
+  the spec and in a test.
