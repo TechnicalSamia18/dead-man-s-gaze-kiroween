@@ -162,4 +162,4 @@ Design change agreed with Samia: the player walks the graveyard; the altar is hi
 - [ ] `SHOUT_RMS_THRESHOLD` to 0.3 (Samia, `src/config/constants.ts`)
 - [ ] Audio engine (waiting for Samia's confirmation)
 - [ ] Integration with the World lane
-- Total: 123 tests passing (`npm test`), `npm run typecheck` clean
+- Total: 126 tests passing (`npm test`), `npm run typecheck` clean
