@@ -6,7 +6,7 @@
 import { eventBus } from './input/events';
 import type { GameEvent } from './input/events';
 import { initKeyboardFallback } from './input/keyboardFallback';
-import { initialState, applyEvent, tickState } from './game/stateMachine';
+import { initialState, applyEvent, tickState, resumeAfterPause } from './game/stateMachine';
 import type { GameState } from './game/stateMachine';
 import { initScene, renderFrame } from './render/graveyardScene';
 import { initHud, updateHud, showHeard } from './ui/hud';
@@ -21,6 +21,7 @@ import { initMovementKeys, readIntent } from './ui/movementKeys';
 import { posterState, posterCamera, showPosterTitle } from './dev/poster';
 import { updateLineup, lineupState } from './dev/lineup';
 import { initTitleScreen } from './ui/titleScreen';
+import { initPauseScreens } from './ui/pauseScreens';
 import { isIntroDone, skipIntro } from './render/intro';
 import { runCalibration } from './ui/calibrationScreen';
 import { unlockAudio } from './audio/sfx';
@@ -95,8 +96,16 @@ function main(): void {
   // Game state — single mutable reference, updated atomically
   let state: GameState = initialState();
 
+  // H (how to play) and I (gemstones) pause the game while you walk.
+  const pause = initPauseScreens(() => state);
+  /** When the current pause began; 0 while playing. */
+  let pausedSince = 0;
+
   // Wire event bus → state machine
   const handleEvent = (event: GameEvent): void => {
+    // Paused: blinks, spells and head turns don't count. Opening your eyes
+    // still does, so Grave Sight never sticks on.
+    if (pause.isPaused() && !(event.type === 'LONG_CLOSE' && !event.active)) return;
     state = applyEvent(state, event);
   };
 
@@ -119,9 +128,20 @@ function main(): void {
     const delta = Math.min((now - lastNow) / 1000, 0.1); // cap at 100ms
     lastNow = now;
 
+    // Paused (guide or inventory open): the world holds still. On resume every
+    // running timer is pushed on by the pause, so nothing ran out meanwhile.
+    const paused = pause.isPaused();
+    if (paused && pausedSince === 0) pausedSince = Date.now();
+    if (!paused && pausedSince !== 0) {
+      state = resumeAfterPause(state, Date.now() - pausedSince);
+      pausedSince = 0;
+    }
+
     // Tick continuous time-based state: walking, creatures, fear, the altar, the boss.
     // Game timestamps (blinks, spells, boss start) are all Date.now()-based.
-    state = tickState(state, delta, Date.now(), frozenCast === null ? readIntent() : NO_INTENT);
+    if (!paused) {
+      state = tickState(state, delta, Date.now(), frozenCast === null ? readIntent() : NO_INTENT);
+    }
     if (frozenCast !== null) state = { ...state, ghouls: frozenCast }; // dev photo sets hold still
 
     // Render
@@ -182,6 +202,7 @@ function main(): void {
       cleanupMenus();
       cleanupMonologue();
       cleanupTitle();
+      pause.destroy();
       cleanupKeys();
       cleanupMovement();
       eventBus.off('BLINK', handleEvent);

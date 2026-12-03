@@ -196,6 +196,13 @@ export interface GameState {
   readonly lastAmbushKind: CreatureKind | null;
   /** Last time you laid something to rest and it left no gemstone. */
   readonly restNoGemAt: number;
+
+  /** Where you were when you last laid a guardian to rest. Death starts you here. */
+  readonly checkpoint: Player | null;
+  /** Guardians laid to rest for good: they stay dead after you respawn. */
+  readonly slain: readonly CreatureKind[];
+  /** When you last came back at a checkpoint. 0 = never. */
+  readonly respawnedAt: number;
 }
 
 export function initialState(): GameState {
@@ -250,6 +257,9 @@ export function initialState(): GameState {
     lastAmbushAt: 0,
     lastAmbushKind: null,
     restNoGemAt: 0,
+    checkpoint: null,
+    slain: [],
+    respawnedAt: 0,
   };
 }
 
@@ -499,10 +509,61 @@ function beginVigil(state: GameState): GameState {
   return { ...state, phase: 'PLAY', player: START, zone: 'RING', ghouls: spawnGraveyard() };
 }
 
-/** Double-blink on the end screen: back to your post, everything asleep again, no gems. */
+/** Can the game be paused now (rule book, inventory)? Only while you walk the graveyard. */
+export function canPause(state: GameState): boolean {
+  return state.phase === 'PLAY';
+}
+
+/**
+ * The game was paused for `ms`: push every running timer on by that much, so a
+ * stun, a REVEAL or a cooldown has as long left as when you paused. Moments
+ * that already happened (a howl, a pickup) are left alone, so nothing replays.
+ */
+export function resumeAfterPause(state: GameState, ms: number): GameState {
+  if (ms <= 0) return state;
+  const on = (t: number): number => (t > 0 ? t + ms : t);
+  return {
+    ...state,
+    spellCooldownUntil: on(state.spellCooldownUntil),
+    igniteStunUntil: on(state.igniteStunUntil),
+    revealUntil: on(state.revealUntil),
+    shadeExposedUntil: on(state.shadeExposedUntil),
+    lastAmbushAt: on(state.lastAmbushAt),
+    lastRunNoiseAt: on(state.lastRunNoiseAt),
+    ghouls: state.ghouls.map((g) => ({
+      ...g,
+      stunnedUntil: on(g.stunnedUntil),
+      silencedUntil: on(g.silencedUntil),
+      restUntil: on(g.restUntil),
+      nextActAt: on(g.nextActAt),
+    })),
+    wails: state.wails.map((w) => ({ ...w, bornAt: on(w.bornAt) })),
+  };
+}
+
+/**
+ * Double-blink on the end screen. After a win, or before any guardian fell:
+ * back to your post, everything asleep again, no gems. Otherwise you come back
+ * at your last checkpoint, with your gems, and the guardians you laid to rest
+ * stay dead. Fear, lantern and breath are restored; nothing else is awake.
+ */
 function restartVigil(state: GameState, timestamp: number): GameState {
   if (timestamp - state.endedAt < RESTART_DELAY_MS) return state;
-  return { ...initialState(), phase: 'PLAY', ghouls: spawnGraveyard() };
+  const fresh: GameState = { ...initialState(), phase: 'PLAY', ghouls: spawnGraveyard() };
+  if (state.phase === 'WIN' || state.checkpoint === null) return fresh;
+  return {
+    ...fresh,
+    player: state.checkpoint,
+    zone: zoneAt(state.checkpoint) ?? state.zone,
+    ghouls: fresh.ghouls.filter((g) => !state.slain.includes(g.archetype)),
+    gems: state.gems,
+    // Only guardians drop stones, so every loose one is a stone you earned.
+    looseGems: state.looseGems,
+    altarOpenedAt: state.altarOpenedAt,
+    checkpoint: state.checkpoint,
+    slain: state.slain,
+    respawnedAt: timestamp,
+  };
 }
 
 // ── Spells ─────────────────────────────────────────────────────────────────
@@ -579,10 +640,13 @@ function castRest(state: GameState, timestamp: number): GameState {
     // Only the guardians carry a gemstone: this one leaves nothing behind.
     return { ...state, ghouls, restNoGemAt: timestamp };
   }
+  // A guardian down: its stone drops, and this spot becomes your checkpoint.
   return {
     ...state,
     ghouls,
     looseGems: [...state.looseGems, makeGem(target.archetype, target, timestamp)],
+    slain: [...state.slain, target.archetype],
+    checkpoint: state.player,
   };
 }
 

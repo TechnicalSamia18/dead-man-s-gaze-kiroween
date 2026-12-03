@@ -218,7 +218,7 @@ function goal(): Section {
         text: `Fill the meter (${seconds(BOSS_HOLD_MS)} of gaze in all) and dawn binds it. Say ${word('rest')} within ${seconds(BOSS_BIND_MS)} to lay it in the earth, and you win. Wait, and it tears free.`,
       },
       {
-        text: 'You lose if anything that kills reaches you, or the thing at the altar does. On the end screen, double-blink or press Enter to play again.',
+        text: 'You lose if anything that kills reaches you, or the thing at the altar does. Each guardian you lay to rest is a checkpoint: die after that and you rise where it fell, with your gemstones, and it stays dead. Double-blink or press Enter on the end screen.',
       },
     ],
   };
@@ -248,7 +248,10 @@ function eyes(): Section {
         lead: { text: 'Turn your head' },
         text: `Glance up to ${degrees(HEAD_YAW_MAX_RAD)} left or right, on top of where your body faces.`,
       },
-      { text: 'No webcam? A / D turn your body instead. The keyboard cannot glance.' },
+      { text: 'No webcam? ← / → turn your body instead. The keyboard cannot glance.' },
+      {
+        text: 'The two eyes at the top of the screen are yours: they shut when you blink, and stay shut and glowing while you hold them closed.',
+      },
     ],
   };
 }
@@ -259,11 +262,11 @@ function moving(): Section {
     title: 'Moving',
     lines: [
       {
-        keys: ['↑', '↓'],
+        keys: ['W', 'S'],
         text: `Walk forward and back (${metres(WALK_SPEED)} a second; backwards is slower).`,
       },
-      { keys: ['←', '→'], text: 'Step sideways.' },
-      { keys: ['A', 'D'], text: 'Turn.' },
+      { keys: ['A', 'D'], text: 'Step sideways.' },
+      { keys: ['←', '→'], text: 'Turn to look left and right.' },
       {
         keys: ['Shift'],
         text: `Run: hold Shift while walking forward (${RUN_FACTOR}× speed). Your breath lasts ${seconds((STAMINA_MAX / STAMINA_DRAIN_PER_S) * 1000)}; run it out and you are winded until it is back to ${Math.round((STAMINA_RECOVER_AT / STAMINA_MAX) * 100)}%. The hounds hear running feet.`,
@@ -408,15 +411,15 @@ export function guideKeys(spells: SpellRecord = SPELLS): readonly GuideKey[] {
     ...spellKeys,
     { code: 'ShiftLeft', label: 'Shift', action: 'Run; with a spell key, shout' },
     { code: 'ShiftRight', label: 'Shift', action: 'Run; with a spell key, shout' },
-    { code: 'ArrowUp', label: '↑', action: 'Walk forward' },
-    { code: 'ArrowDown', label: '↓', action: 'Walk back' },
-    { code: 'ArrowLeft', label: '←', action: 'Step left' },
-    { code: 'ArrowRight', label: '→', action: 'Step right' },
-
-    { code: 'KeyA', label: 'A', action: 'Turn left' },
-    { code: 'KeyD', label: 'D', action: 'Turn right' },
-    { code: 'KeyH', label: 'H', action: 'How to play' },
-    { code: 'Escape', label: 'Esc', action: 'Close the guide' },
+    { code: 'KeyW', label: 'W', action: 'Walk forward' },
+    { code: 'KeyS', label: 'S', action: 'Walk back' },
+    { code: 'KeyA', label: 'A', action: 'Step left' },
+    { code: 'KeyD', label: 'D', action: 'Step right' },
+    { code: 'ArrowLeft', label: '←', action: 'Turn left' },
+    { code: 'ArrowRight', label: '→', action: 'Turn right' },
+    { code: 'KeyH', label: 'H', action: 'How to play (pauses)' },
+    { code: 'KeyI', label: 'I', action: 'Gemstones (pauses)' },
+    { code: 'Escape', label: 'Esc', action: 'Close the guide or the gemstones' },
   ];
 }
 
@@ -450,14 +453,18 @@ function keys(spells: SpellRecord): Section {
       },
       {
         lead: { text: 'Walk' },
-        keys: ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].map(label),
+        keys: ['KeyW', 'KeyS', 'KeyA', 'KeyD'].map(label),
         text: 'Forward, back, and step sideways.',
       },
-      { lead: { text: 'Turn' }, keys: [label('KeyA'), label('KeyD')], text: 'Left and right.' },
       {
-        lead: { text: 'This guide' },
-        keys: [label('KeyH'), label('Escape')],
-        text: 'Open it on the title screen; close it again. ← → change the section.',
+        lead: { text: 'Turn' },
+        keys: [label('ArrowLeft'), label('ArrowRight')],
+        text: 'Look left and right.',
+      },
+      {
+        lead: { text: 'Guide / gemstones' },
+        keys: [label('KeyH'), label('KeyI'), label('Escape')],
+        text: `H opens this guide, I the gemstones you carry (you need ${GEMS_TO_OPEN_ALTAR}, one from each guardian). Any time while you walk; the game pauses. Esc closes. ← → change the guide's section.`,
       },
     ],
   };

@@ -21,6 +21,25 @@ import { spellHintWords } from '../input/voice/spellHints';
 import type { HeardTranscript } from '../input/voice/voiceController';
 
 const BLINK_FLASH_MS = 180;
+/**
+ * One of the player's two eyes, mirroring their own: open, shut for a blink,
+ * or shut and glowing while held closed (Grave Sight).
+ */
+const EYE_SVGS = `
+  <span class="eye">
+    <svg class="eye-open" viewBox="0 0 56 30">
+      <path d="M3 15 Q28 -6 53 15 Q28 36 3 15 Z" />
+      <circle cx="28" cy="15" r="6" />
+    </svg>
+    <svg class="eye-closed" viewBox="0 0 56 30">
+      <path d="M3 13 Q28 30 53 13" />
+      <path d="M14 20 L11 26 M28 23 L28 29 M42 20 L45 26" />
+    </svg>
+    <svg class="eye-sight" viewBox="0 0 56 30">
+      <path d="M3 13 Q28 30 53 13" />
+      <path d="M14 20 L11 26 M28 23 L28 29 M42 20 L45 26" />
+    </svg>
+  </span>`;
 const PANIC_FEAR = 60;
 const RING_RADIUS = 36;
 const RING_LENGTH = 2 * Math.PI * RING_RADIUS;
@@ -84,19 +103,9 @@ export function initHud(root: HTMLElement): () => void {
       ${GEM_BEARERS.map(() => '<span class="hud-gem">◆</span>').join('')}
     </div>
 
+    <div class="hud-hint">H how to play · I gemstones</div>
     <div class="hud-eye" data-eye="open" aria-hidden="true">
-      <svg class="eye-open" viewBox="0 0 56 30">
-        <path d="M3 15 Q28 -6 53 15 Q28 36 3 15 Z" />
-        <circle cx="28" cy="15" r="6" />
-      </svg>
-      <svg class="eye-closed" viewBox="0 0 56 30">
-        <path d="M3 13 Q28 30 53 13" />
-        <path d="M14 20 L11 26 M28 23 L28 29 M42 20 L45 26" />
-      </svg>
-      <svg class="eye-sight" viewBox="0 0 56 30">
-        <path d="M3 15 Q28 -6 53 15 Q28 36 3 15 Z" />
-        <path d="M28 6 L34 15 L28 24 L22 15 Z" />
-      </svg>
+      ${['left', 'right'].map(() => EYE_SVGS).join('')}
     </div>
 
     <div class="hud-fear">

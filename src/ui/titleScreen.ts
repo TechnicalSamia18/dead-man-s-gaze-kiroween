@@ -16,7 +16,7 @@ export function initTitleScreen(root: HTMLElement, onBegin: () => void): () => v
     <p class="title-tag">They only move when you blink.</p>
     <p class="title-prompt">Press Enter to enter the graveyard</p>
     <button class="title-help" type="button">Press <kbd>H</kbd> — how to play</button>
-    <p class="title-keys">↑ ↓ walk · ← → step · A / D turn · Shift run · Space blink · hold C Grave Sight · 1–5 speak a spell · Shift + 1–5 shout</p>
+    <p class="title-keys">W S walk · A D step · ← → turn · Shift run · Space blink · hold C Grave Sight · 1–5 speak a spell · Shift + 1–5 shout · H how to play · I gemstones</p>
   `;
   root.appendChild(el);
   const guide = createHowToPlay();

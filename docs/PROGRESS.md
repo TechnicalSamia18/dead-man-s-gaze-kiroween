@@ -124,6 +124,18 @@ Samia's story for the night, built in the World lane only:
 - Story lore rewritten for guardians + wanderers.
 - Tests: `tests/gemsAndMonsters.test.ts`; 235 passing, typecheck clean. Checked headlessly: intro, every guardian, gems, seal, boss.
 
+## ✅ Stage 3d — Controls, pause, checkpoints, inventory (Dec 3)
+
+- **Keys** (`movementKeys.ts`): W/S walk, A/D step sideways, ←/→ turn, Shift run. ↑/↓ do nothing.
+- **Pause** (`src/ui/pauseScreens.ts`): while walking (PLAY only), H opens the how-to-play guide and I the gemstone inventory; either pauses the game. `main.ts` stops ticking and drops sensor events (except opening your eyes); on resume `resumeAfterPause()` pushes running timers (stuns, REVEAL, cooldowns, creature acts, wails) on by the pause. Held movement keys are released on pause.
+- **Inventory** (`src/ui/inventory.ts` + `.css`): five gem slots in their colours — carried / lying where it fell / not found — with the count.
+- **Checkpoints** (`stateMachine.ts`): laying a guardian to rest saves `checkpoint` (where you stood) and adds it to `slain`. Death respawns you there with your gems and loose stones; slain guardians stay dead, the rest asleep; fear, lantern, breath reset. Before any guardian, or after a win, you start over. Subtitle on respawn; the end screen says "rise where the last guardian fell".
+- **Two eyes** at the top of the HUD: shut on a blink, shut and glowing while held closed (Grave Sight). Both eyes move together (the event contract has no per-eye data).
+- **How-to-play guide** (⚠ Abdullah's files, edited at Samia's request): `howToPlayContent.ts` keys, moving text, the two eyes, checkpoints, H/I during play; `tests/howToPlayKeys.test.ts` harness keys updated (W/S bound, ↑/↓ free, I free).
+- Title key line and an "H how to play · I gemstones" hint in the HUD.
+- Voice not recognising on Samia's PC (works on Abdullah's laptop): left to Abdullah.
+- Tests: 354 passing, typecheck clean. Checked headlessly: two eyes, blink, W walks, I and H open and close, no page errors.
+
 ## 🔜 Next Up
 
 - [ ] Playtest the walk end to end and tune: wake radii, crawler speed, boss hold time, route density / frame rate

@@ -43,6 +43,12 @@
   top: 16px;
   left: 50%;
   transform: translateX(-50%);
+  display: flex;
+  gap: 14px;
+  height: 30px;
+}
+.hud-eye .eye {
+  position: relative;
   width: 56px;
   height: 30px;
 }
@@ -638,6 +644,15 @@
 }
 
 /* ── Gemstones (top-left, under the place name) ─────────── */
+.hud-hint {
+  position: absolute;
+  bottom: 44px;
+  left: 24px;
+  font-size: 11px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--hud-dim);
+}
 .hud-gems {
   position: absolute;
   top: 46px;

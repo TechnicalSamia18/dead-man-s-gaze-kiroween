@@ -11,6 +11,9 @@ import {
   applyEvent,
   tickState,
   isAltarOpen,
+  canPause,
+  resumeAfterPause,
+  RESTART_DELAY_MS,
   WAIL_FEAR,
   WAIL_FUEL,
   HOWL_FEAR,
@@ -474,6 +477,72 @@ describe('out of nowhere', () => {
 });
 
 // ── Running ────────────────────────────────────────────────────────────────
+
+describe('checkpoints', () => {
+  const die = (s: GameState): GameState => ({ ...s, phase: 'DEFEAT', isAlive: false, endedAt: now });
+  const respawn = (s: GameState): GameState => {
+    advance(RESTART_DELAY_MS + 10);
+    return applyEvent(s, { type: 'DOUBLE_BLINK', timestamp: now });
+  };
+
+  it('before any guardian falls, death sends you back to the start with nothing', () => {
+    const s = respawn(die(playing([], { player: at(3, -60) })));
+    expect(s.phase).toBe('PLAY');
+    expect(s.player).toEqual(START);
+    expect(s.gems).toEqual([]);
+  });
+
+  it('laying a guardian to rest saves your place; you rise there with your gems', () => {
+    const spot = at(2, -100, 0.5);
+    const mourner = awake(makeGhoul('MOURNER', { x: 2, z: -106 }));
+    let s = putToRest(playing([mourner], { player: spot, gems: ['SHADE'] }));
+    expect(s.checkpoint).toEqual(spot);
+    expect(s.slain).toEqual(['MOURNER']);
+    s = respawn(die({ ...s, player: at(10, -150) }));
+    expect(s.phase).toBe('PLAY');
+    expect(s.player).toEqual(spot);
+    expect(s.gems).toEqual(['SHADE']);
+    expect(s.looseGems.map((g) => g.kind)).toEqual(['MOURNER']); // still lying where it fell
+    expect(s.fearLevel).toBe(0);
+    expect(s.respawnedAt).toBe(now);
+  });
+
+  it('guardians you laid to rest stay dead; the others are back asleep', () => {
+    const s = respawn(
+      die(playing([], { checkpoint: at(0, -60), slain: ['SHADE', 'MOURNER'], gems: ['SHADE', 'MOURNER'] })),
+    );
+    const kinds = s.ghouls.map((g) => g.archetype);
+    expect(kinds).not.toContain('SHADE');
+    expect(kinds).not.toContain('MOURNER');
+    expect(kinds).toEqual(expect.arrayContaining(['HOWLER', 'POCONG', 'BRUTE']));
+    expect(s.ghouls.every((g) => !g.awake && !g.wanderer)).toBe(true);
+  });
+
+  it('after a win you start the night over', () => {
+    const won: GameState = { ...playing([], { checkpoint: at(0, -190), gems: ['SHADE'] }), phase: 'WIN', endedAt: now };
+    const s = respawn(won);
+    expect(s.player).toEqual(START);
+    expect(s.gems).toEqual([]);
+  });
+});
+
+describe('pausing', () => {
+  it('only while you walk the graveyard', () => {
+    expect(canPause(playing([]))).toBe(true);
+    expect(canPause({ ...playing([]), phase: 'BOSS' })).toBe(false);
+    expect(canPause({ ...playing([]), phase: 'TITLE' })).toBe(false);
+  });
+
+  it('a pause pushes running timers on, and leaves unset ones at zero', () => {
+    const g = { ...awake(makeGhoul('CRAWLER', { x: 0, z: -8 })), stunnedUntil: now + 1000 };
+    const s = playing([g], { revealUntil: now + 500, spellCooldownUntil: 0, howlAt: now - 50 });
+    const r = resumeAfterPause(s, 4000);
+    expect(r.revealUntil).toBe(now + 4500);
+    expect(r.ghouls[0]?.stunnedUntil).toBe(now + 5000);
+    expect(r.spellCooldownUntil).toBe(0);
+    expect(r.howlAt).toBe(now - 50); // a moment that happened is not replayed
+  });
+});
 
 describe('running', () => {
   const RUN = { forward: 1, strafe: 0, turn: 0, run: true };

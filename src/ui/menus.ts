@@ -69,6 +69,10 @@ export function updateMenus(state: GameState): void {
     const [title, line] = words(state);
     e.title.textContent = title;
     e.line.textContent = line;
+    e.prompt.textContent =
+      phase === 'DEFEAT' && state.checkpoint !== null
+        ? 'Double-blink — or press Enter — to rise where the last guardian fell'
+        : 'Double-blink — or press Enter — to keep the vigil again';
     e.root.classList.add(phase === 'WIN' ? 'win' : 'defeat');
     void e.root.offsetWidth; // restart the fade
     e.root.classList.add('show');

@@ -118,13 +118,17 @@ describe('keyboard bindings, by behaviour', () => {
   });
 
   it('finds the bindings we expect (guards the harness itself)', () => {
-    for (const code of ['Space', 'KeyC', 'Enter', 'ArrowUp', 'ArrowLeft', 'KeyA', 'KeyD']) {
+    for (const code of ['Space', 'KeyC', 'Enter', 'KeyW', 'KeyS', 'ArrowLeft', 'KeyA', 'KeyD']) {
       expect(isBound(code)).toBe(true);
     }
   });
 
-  it('H and Escape are free for the guide', () => {
-    for (const code of ['KeyH', 'Escape']) {
+  it('↑ and ↓ do nothing', () => {
+    for (const code of ['ArrowUp', 'ArrowDown']) expect(isBound(code)).toBe(false);
+  });
+
+  it('H, I and Escape are free for the guide and the gemstones', () => {
+    for (const code of ['KeyH', 'KeyI', 'Escape']) {
       expect(isBound(code)).toBe(false);
       expect(isBound(code, true)).toBe(false);
     }

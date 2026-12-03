@@ -1,0 +1,85 @@
+/* The gemstone inventory: a dark panel over the paused graveyard. */
+.inv {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(5, 7, 10, 0.72);
+  font-family: Georgia, 'Times New Roman', serif;
+  color: #c9d3dd;
+}
+.inv[hidden] {
+  display: none;
+}
+.inv-panel {
+  min-width: 360px;
+  padding: 28px 34px;
+  border: 1px solid rgba(201, 211, 221, 0.18);
+  background: rgba(10, 12, 18, 0.92);
+  box-shadow: 0 0 40px rgba(0, 0, 0, 0.8);
+}
+.inv-title {
+  margin-bottom: 18px;
+  font-weight: normal;
+  font-size: 22px;
+  letter-spacing: 0.12em;
+}
+.inv-title span {
+  float: right;
+  color: #f43f5e;
+}
+.inv-slots {
+  list-style: none;
+  display: grid;
+  gap: 10px;
+}
+.inv-slot {
+  display: grid;
+  grid-template-columns: 28px 1fr auto;
+  align-items: center;
+  gap: 12px;
+  font-size: 15px;
+}
+.inv-gem {
+  font-size: 22px;
+  color: var(--gem);
+  text-shadow: 0 0 10px var(--gem);
+}
+.inv-status {
+  font-style: italic;
+  font-size: 13px;
+  opacity: 0.75;
+}
+.inv-slot.lying .inv-gem {
+  opacity: 0.55;
+  text-shadow: none;
+}
+.inv-slot.missing .inv-gem {
+  color: transparent;
+  -webkit-text-stroke: 1px rgba(201, 211, 221, 0.35);
+  text-shadow: none;
+}
+.inv-slot.missing .inv-name {
+  opacity: 0.45;
+}
+.inv-note {
+  margin-top: 18px;
+  font-style: italic;
+  font-size: 14px;
+  opacity: 0.8;
+}
+.inv-close {
+  margin-top: 14px;
+  font-size: 12px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  opacity: 0.55;
+}
+.inv kbd {
+  padding: 1px 6px;
+  border: 1px solid rgba(201, 211, 221, 0.4);
+  border-radius: 3px;
+  font-family: inherit;
+}

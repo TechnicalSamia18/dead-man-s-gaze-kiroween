@@ -230,6 +230,12 @@ function listen(v: Voice, prev: GameState, s: GameState, now: number): void {
     );
   }
 
+  // Back from the dark, where the last guardian fell
+  if (s.respawnedAt !== prev.respawnedAt && s.respawnedAt !== 0) {
+    v.spoken.delete('respawn'); // every time you come back
+    say(v, 'respawn', "I'm back… where I laid it to rest. The stones are still with me.", true);
+  }
+
   // The altar takes you
   if (s.phase === 'TRAPPED' && prev.phase !== 'TRAPPED') {
     say(v, 'trap-1', "What— I can't stop. My legs are moving on their own!", true);
