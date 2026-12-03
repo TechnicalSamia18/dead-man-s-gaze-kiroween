@@ -345,3 +345,17 @@ steering, MCP, property-based testing, powers.
   after the `onSpeechHeard` change) and the four new `src/ui/howToPlay*` files. The 4 commits
   pushed after the merge (gems in the guide, guide alignment, lane-reviewer, this log) need a
   new PR.
+## 2026-12-03 (live site check; Powers panel)
+- The game is live on Vercel at https://dead-mans-gaze.vercel.app/ (deployed by Abdullah outside Kiro).
+- Checked it with the Playwright MCP server: everything loads from the site's own origin,
+  the CSP meta is present, the vision worker starts (CPU delegate) and detects a face, the fetch
+  guard logs one blocked request to odml.pa.googleapis.com, and the network log shows none reached
+  Google. H opens the guide (8 sections), and Enter starts the game. The only errors were a missing
+  favicon (404) and MediaPipe's own XNNPACK info line, which it logs as an error.
+- Surprise: the live build includes "The guardians" section, which exists only on
+  a/vision-input (PR #5, unmerged), so Vercel seems to deploy from that branch rather than main.
+- Powers: opened the Powers panel in Kiro IDE (screenshot from Abdullah). Nothing installed yet.
+  Kiro can't install a Power from chat in the IDE (installation is panel-only per kiro.dev/docs/powers),
+  so installation is a manual step. Netlify was dropped because the site is already on Vercel;
+  BrowserStack (real-browser testing of the live URL) is the candidate.
+- Screenshots: screenshots/2026-12-03-vercel-title.png, -vercel-guide.png (filenames dated 2026-12-02 in the folder).
