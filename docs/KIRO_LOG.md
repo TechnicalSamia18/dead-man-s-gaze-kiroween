@@ -299,3 +299,43 @@ steering, MCP, property-based testing, powers.
   (shout) through the real listeners. 347 tests.
 - Cross-check against Samia's docs found they predate her gems update (any key at the title,
   the boss lunging on blinks, running "planned", the "stronger" shout); listed in HANDOVER.
+## 2026-12-02 (custom agent: lane-reviewer)
+- Surface: Kiro IDE. Created and run in the IDE; not tried in Kiro CLI.
+- How it was created: I asked Kiro to write it. Kiro handed the job to its built-in
+  custom-agent-creator sub-agent, which wrote `.kiro/agents/lane-reviewer.md` (YAML frontmatter
+  plus a system prompt). It reads `.kiro/steering/boundaries.md` at the start of every run,
+  sorts each changed file into a lane, calls out any shared-contract change with the exact hunk,
+  checks the non-negotiable rules, and reports PASS / PASS WITH NOTES / FAIL with `file:line`
+  findings and a "Not checked" section. Its tools are `read` and `shell`; there is no write tool.
+- Shell caveat: the IDE agent format only takes tool tags, so the shell can't be limited to
+  read-only git commands in config. The limit is in the prompt only. A strict version would need
+  the Kiro CLI JSON agent format (`allowedTools`), not written yet. It also has no `resources`
+  field, so the agent reads boundaries.md itself instead of having it attached.
+- Review of 3638ac8 (how-to-play guide): PASS WITH NOTES, 24 files.
+  - Flagged edit to Samia's `src/ui/titleScreen.ts`: correctly found and treated as flagged,
+    because PROGRESS.md and HANDOVER.md in the same commit name it. It noted that the commit
+    message itself doesn't mention it.
+  - Surprising, and fair: it pointed out that the four new `src/ui/howToPlay*` files are also
+    Senses-authored code in World's folder, which no flag names file by file. I had only
+    flagged the edit to the existing file.
+  - No `any`, `@ts-ignore`, Three.js or mic/camera use; no shared-contract change.
+- Review of 8fadb25 (whisper captions): PASS WITH NOTES, 24 files.
+  - `hud.ts`, `hud.css` and `main.ts`: flagged, check with Samia.
+  - A real miss on my side: `src/input/devPage.ts`, a shared coordination file, changed (+3/−4)
+    and no flag names it. PROGRESS.md only says "sensors.html moved". I checked: it isn't named.
+  - Surprising: `hud.ts` imports pure Senses functions (`reduceWhisper`, `reduceAnnouncement`,
+    `spellHintWords`) beyond the three voice exports the agent's rules list as allowed. It judged
+    this not a violation (no mic access) but asked for Samia to accept the dependency. That rule
+    list came from my prompt for the agent, not from boundaries.md, so it is stricter than the
+    project rule.
+  - It also traced a behaviour change: `main.ts` no longer filters `alreadyCast` results, because
+    the pure reducer does it.
+- Limits shown in both reports: it can't run typecheck or tests (by design), so it repeated the
+  test counts from the docs instead of checking them. Both file counts (24) were right when I
+  checked them with git.
+- How it differs from a plain chat prompt:
+  - The rules, the lane map, the commands allowed and the report format are fixed in a file in
+    the repo, so every review is done the same way and Samia gets the same agent.
+  - It runs in a clean context, without this session's history, so it doesn't know my intent;
+    it judged the flags only from what is in the commit. That is why it caught `devPage.ts`.
+  - It has no write tools, so it can't "fix" things while reviewing.
