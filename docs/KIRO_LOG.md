@@ -345,3 +345,90 @@ steering, MCP, property-based testing, powers.
   after the `onSpeechHeard` change) and the four new `src/ui/howToPlay*` files. The 4 commits
   pushed after the merge (gems in the guide, guide alignment, lane-reviewer, this log) need a
   new PR.
+## 2026-12-03 (live site check; Powers panel)
+- The game is live on Vercel at https://dead-mans-gaze.vercel.app/ (deployed from main by Samia, outside Kiro).
+- Checked it with the Playwright MCP server: everything loads from the site's own origin,
+  the CSP meta is present, the vision worker starts (CPU delegate) and detects a face, the fetch
+  guard logs one blocked request to odml.pa.googleapis.com, and the network log shows none reached
+  Google. H opens the guide (8 sections), and Enter starts the game. The only errors were a missing
+  favicon (404) and MediaPipe's own XNNPACK info line, which it logs as an error.
+- Correction (same day): I first logged that Vercel was serving an unmerged branch, because the
+  live guide had "The guardians". Wrong: PR #5 had been merged into main at 04:53 UTC, 18 minutes
+  before the 05:11 check, and Samia's Vercel project deploys from main. I hadn't fetched before
+  drawing the conclusion. Lesson: `git fetch` and check the PR state before reasoning about what a
+  deploy contains.
+- Powers: opened the Powers panel in Kiro IDE (screenshot from Abdullah). Nothing installed yet.
+  Kiro can't install a Power from chat in the IDE (installation is panel-only per kiro.dev/docs/powers),
+  so installation is a manual step. Netlify was dropped because the site is already on Vercel;
+  BrowserStack (real-browser testing of the live URL) is the candidate.
+- Screenshots: screenshots/2026-12-02-vercel-title.png, screenshots/2026-12-02-vercel-guide.png
+## 2026-12-03 (Power: ScoutQA Testing)
+- Surface: Kiro IDE. Installed the ScoutQA Testing Power from the Powers panel (by Abdullah;
+  Kiro can't install Powers from chat). Kiro read the Power's instructions and installed its CLI
+  (`npm i -g @scoutqa/cli`, 0.10.4-alpha.1).
+- Snag: `scoutqa auth login` showed "Authentication Successful" in the browser, but the CLI on
+  this machine stayed "Not authenticated" (config file never written), so Kiro could not start
+  runs itself. Abdullah ran a test on https://dead-mans-gaze.vercel.app/ from the ScoutQA site and
+  shared the report; Kiro read it in Playwright and checked each finding against the live page.
+- Report https://app.scoutqa.ai/r/01a23a76-2602-73a9-a247-f5bfc12fe4b2: 0 critical, 1 high,
+  1 medium, 0 low.
+  - Medium, WebGL context failed: ScoutQA's headless browser has no GPU. Not a game bug;
+    WebGL2 works in Chrome and in Playwright. The game shows nothing useful without WebGL,
+    though: a "needs WebGL" message would help (Samia's renderer).
+  - High, no semantic landmarks / no accessible content: partly right. Confirmed on the live
+    page: no `<main>` or other landmark, and the 3D canvas has no role or label. Wrong in parts:
+    the page does have an `h1`, the "how to play" button, an `aria-label` and six `aria-live`
+    regions (HUD, captions, monologue).
+- Proposed fix (not applied; `index.html` is shared and the canvas is Samia's): wrap the page in
+  `<main>`, and give the canvas container `role="img"` with an `aria-label` describing the scene.
+- Lesson: an AI tester's findings need checking; this one mixed a real gap with claims the page
+  disproves.
+- Screenshots: screenshots/2026-12-03-power-scoutqa-details.png (the Power's page in Kiro,
+  installed: Uninstall / Try power), screenshots/2026-12-03-power-scoutqa-installed.png (Powers
+  panel, Installed list), screenshots/2026-12-03-scoutqa-report.png (the report). Windows
+  screenshot tools failed on this laptop, so Kiro captured the screen with a PowerShell
+  command and cropped it.
+## 2026-12-03 (same agent in the CLI: lane-reviewer-cli)
+- Surface: Kiro CLI 3.8.1 on Windows 11 (`irm 'https://cli.kiro.dev/install.ps1' | iex`, then
+  `kiro-cli login`, Google sign-in). The installer said it installed to `C:\Program Files\Kiro-Cli\`;
+  it actually went to `%LOCALAPPDATA%\Kiro-Cli\` (on the user PATH).
+- Kiro checked the CLI docs first (custom-agent reference, permissions, headless), then wrote
+  `.kiro/agents/lane-reviewer-cli.json` with the same prompt (`.kiro/prompts/lane-reviewer.md`),
+  boundaries.md attached as a `resources` entry, write and web tools excluded, and
+  `permissions.rules` that allow only read-only git commands and deny redirects, `--output` and
+  write commands. The IDE agent `.kiro/agents/lane-reviewer.md` is unchanged.
+- **The shell caveat is closed in the CLI.** Tested in the real CLI with a throwaway copy of the agent
+  (same permissions, neutral prompt) in an empty scratch repo:
+  - ran: `git log --format="%h %an <%ae>" -3`, `git status`, and (in the real agent)
+    `git show 3638ac8 -- .kiro/steering/boundaries.md`;
+  - refused by deny rules: `git diff > x.txt`, `git diff >x.txt`, `git diff>x.txt`,
+    `git diff >> x.txt`, `git diff --output=x.txt`;
+  - refused as not allowed (non-interactive runs turn "ask" into deny): `git branch new-thing`,
+    `git diff | tee x.txt`.
+  - No file was written and no branch was made.
+  - Two rule fixes came from Abdullah's review: `*tee*` would also have blocked any path with
+    "steering", and `*>*` would have blocked `<%ae>` in a log format. A local simulation then found
+    that `git diff>x.txt` slipped past the narrower rules, so a last rule denies `*>*` except
+    for `--format=`/`--pretty=`.
+- Surprises:
+  - The CLI does not load the IDE `.md` agent: `agent list` shows only `lane-reviewer-cli`, and
+    `agent validate` on the `.md` says "Json supplied … is invalid". The docs say CLI v3 reads
+    Markdown agents. So it is one agent in two config files, not one file.
+  - In the real review the allow-list refused two of the agent's own commands
+    (`git show … | Select-String …`): pipes are split and `Select-String` isn't allowed. The IDE
+    agent used the same kind of filtering freely.
+  - The real agent's prompt refused the write tests before the config could check them, which is
+    why the config was tested with a neutral copy.
+  - Windows PowerShell 5.1 split a quoted prompt into several arguments; piping the prompt on stdin works.
+- Same commit (3638ac8), IDE report vs CLI report (`docs/reviews/2026-12-02-ide-3638ac8.md`,
+  `docs/reviews/2026-12-03-cli-3638ac8.md`):
+  - Verdict: IDE PASS WITH NOTES, CLI FAIL. They found the same thing (the four new `src/ui/howToPlay*`
+    files are not flagged in that commit). The IDE called it "cross-lane but flagged" because
+    PROGRESS.md mentions `howToPlayContent.ts`; the CLI applied the rule strictly. The CLI is right
+    for that commit; the flag was added later (10f413d).
+  - The CLI read the working-tree PROGRESS.md, saw that later flag, and said so as not part of the commit.
+  - New in the CLI: the guide's capture-phase key listeners swallow every key for up to 1 s after it
+    closes (`RELEASE_AFTER_MS`), worth checking against Samia's movement keys. The IDE missed it.
+  - Both got the file count right (24). Both got the `titleScreen.ts` line count wrong: IDE +21/−7,
+    CLI +17/−4, git says +19/−2.
+  - Neither ran typecheck or tests (by design).

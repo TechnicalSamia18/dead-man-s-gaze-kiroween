@@ -57,6 +57,10 @@ Press any key at the title to begin. Allow the camera and microphone when asked 
 
 ---
 
+## Play it
+
+**<https://dead-mans-gaze.vercel.app/>** — use Chrome or Edge, and allow the camera and microphone (or play on the keyboard). Press **H** on the title screen for how to play.
+
 ## Running locally
 
 ```bash
