@@ -22,6 +22,8 @@ export interface MoveIntent {
   readonly forward: number;
   readonly strafe: number; // +1 = step right
   readonly turn: number; // +1 = turn right
+  /** Mouse look this frame, in radians (+ = right). Applied as is, not scaled by time. */
+  readonly look?: number;
   /** Shift held: run, if there is breath left. */
   readonly run?: boolean;
 }
@@ -96,7 +98,9 @@ export function movePlayer(
   dt: number,
   options: MoveOptions = {},
 ): Player {
-  const heading = player.heading + clamp1(intent.turn) * TURN_SPEED * dt;
+  // Keys turn at a steady rate; the mouse turns by exactly how far it moved.
+  const look = Number.isFinite(intent.look) ? (intent.look ?? 0) : 0;
+  const heading = player.heading + clamp1(intent.turn) * TURN_SPEED * dt + look;
 
   const fwd = clamp1(intent.forward);
   const side = clamp1(intent.strafe);

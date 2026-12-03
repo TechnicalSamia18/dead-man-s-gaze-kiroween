@@ -71,6 +71,7 @@ import {
   STAMINA_MAX,
   STAMINA_RECOVER_AT,
   bearing,
+  movePlayer,
 } from '../src/game/player';
 import type { Player } from '../src/game/player';
 import { dangerLevel } from '../src/game/fearSystem';
@@ -523,6 +524,23 @@ describe('checkpoints', () => {
     const s = respawn(won);
     expect(s.player).toEqual(START);
     expect(s.gems).toEqual([]);
+  });
+});
+
+describe('mouse look', () => {
+  it('turns you by exactly the mouse movement, on top of the keys', () => {
+    const p = movePlayer(at(0, 0, 0.2), { forward: 0, strafe: 0, turn: 0, look: 0.3 }, 0.016);
+    expect(p.heading).toBeCloseTo(0.5);
+  });
+
+  it('works at the altar too, where your feet are held', () => {
+    const s = tickState({ ...playing([]), phase: 'BOSS' }, 0.016, now, {
+      forward: 1,
+      strafe: 0,
+      turn: 0,
+      look: 0.4,
+    });
+    expect(s.player.heading).toBeCloseTo(0.4, 1);
   });
 });
 

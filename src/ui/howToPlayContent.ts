@@ -266,7 +266,10 @@ function moving(): Section {
         text: `Walk forward and back (${metres(WALK_SPEED)} a second; backwards is slower).`,
       },
       { keys: ['A', 'D'], text: 'Step sideways.' },
-      { keys: ['←', '→'], text: 'Turn to look left and right.' },
+      {
+        keys: ['←', '→'],
+        text: 'Turn to look left and right. The mouse turns you too: click the game to capture it, Esc lets it go.',
+      },
       {
         keys: ['Shift'],
         text: `Run: hold Shift while walking forward (${RUN_FACTOR}× speed). Your breath lasts ${seconds((STAMINA_MAX / STAMINA_DRAIN_PER_S) * 1000)}; run it out and you are winded until it is back to ${Math.round((STAMINA_RECOVER_AT / STAMINA_MAX) * 100)}%. The hounds hear running feet.`,
@@ -459,7 +462,7 @@ function keys(spells: SpellRecord): Section {
       {
         lead: { text: 'Turn' },
         keys: [label('ArrowLeft'), label('ArrowRight')],
-        text: 'Look left and right.',
+        text: 'Look left and right, or move the mouse (click the game first; Esc releases it).',
       },
       {
         lead: { text: 'Guide / gemstones' },

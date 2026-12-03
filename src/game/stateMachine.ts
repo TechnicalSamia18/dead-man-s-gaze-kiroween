@@ -391,7 +391,7 @@ export function tickState(
     next = tickTrap(next, deltaSeconds, nowMs);
   } else if (next.phase === 'BOSS') {
     // Your feet are held — you can only turn.
-    const player = movePlayer(next.player, { ...NO_INTENT, turn: intent.turn }, deltaSeconds);
+    const player = movePlayer(next.player, { ...NO_INTENT, turn: intent.turn, look: intent.look ?? 0 }, deltaSeconds);
     next = tickBoss({ ...next, player }, deltaSeconds, nowMs);
     if (next.phase !== 'BOSS') return next;
     next = { ...next, ghouls: tickGhouls(next.ghouls, worldView(next, nowMs), deltaSeconds) };

@@ -17,7 +17,7 @@ import { enterBoss } from './game/bossFight';
 import { NO_INTENT } from './game/stateMachine';
 import type { GhoulState } from './game/ghoulAI';
 import { ALTAR_STAND } from './game/world';
-import { initMovementKeys, readIntent } from './ui/movementKeys';
+import { initMovementKeys, readIntent, releaseMouse } from './ui/movementKeys';
 import { posterState, posterCamera, showPosterTitle } from './dev/poster';
 import { updateLineup, lineupState } from './dev/lineup';
 import { initTitleScreen } from './ui/titleScreen';
@@ -52,7 +52,10 @@ function main(): void {
   // ── Senses: webcam (blinks, head turn) and mic (spells, volume) ──
   // The keyboard fallback is always on, so the game plays with or without them.
   const cleanupKeys = initKeyboardFallback();
-  const cleanupMovement = initMovementKeys();
+  // Click to capture the mouse for looking: only while you walk or face the boss.
+  const cleanupMovement = initMovementKeys(
+    () => (state.phase === 'PLAY' || state.phase === 'BOSS') && !pause.isPaused(),
+  );
   let cameraLost = false;
   let visionReady: Promise<boolean> | null = null;
   const onSensorLost = (e: GameEvent): void => {
@@ -141,6 +144,10 @@ function main(): void {
     // Game timestamps (blinks, spells, boss start) are all Date.now()-based.
     if (!paused) {
       state = tickState(state, delta, Date.now(), frozenCast === null ? readIntent() : NO_INTENT);
+    }
+    // The night is over: give the mouse back.
+    if ((state.phase === 'WIN' || state.phase === 'DEFEAT') && document.pointerLockElement !== null) {
+      releaseMouse();
     }
     if (frozenCast !== null) state = { ...state, ghouls: frozenCast }; // dev photo sets hold still
 
