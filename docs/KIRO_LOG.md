@@ -362,3 +362,25 @@ steering, MCP, property-based testing, powers.
   so installation is a manual step. Netlify was dropped because the site is already on Vercel;
   BrowserStack (real-browser testing of the live URL) is the candidate.
 - Screenshots: screenshots/2026-12-02-vercel-title.png, screenshots/2026-12-02-vercel-guide.png
+## 2026-12-03 (Power: ScoutQA Testing)
+- Surface: Kiro IDE. Installed the ScoutQA Testing Power from the Powers panel (by Abdullah;
+  Kiro can't install Powers from chat). Kiro read the Power's instructions and installed its CLI
+  (`npm i -g @scoutqa/cli`, 0.10.4-alpha.1).
+- Snag: `scoutqa auth login` showed "Authentication Successful" in the browser, but the CLI on
+  this machine stayed "Not authenticated" (config file never written), so Kiro could not start
+  runs itself. Abdullah ran a test on https://dead-mans-gaze.vercel.app/ from the ScoutQA site and
+  shared the report; Kiro read it in Playwright and checked each finding against the live page.
+- Report https://app.scoutqa.ai/r/01a23a76-2602-73a9-a247-f5bfc12fe4b2: 0 critical, 1 high,
+  1 medium, 0 low.
+  - Medium, WebGL context failed: ScoutQA's headless browser has no GPU. Not a game bug;
+    WebGL2 works in Chrome and in Playwright. The game shows nothing useful without WebGL,
+    though: a "needs WebGL" message would help (Samia's renderer).
+  - High, no semantic landmarks / no accessible content: partly right. Confirmed on the live
+    page: no `<main>` or other landmark, and the 3D canvas has no role or label. Wrong in parts:
+    the page does have an `h1`, the "how to play" button, an `aria-label` and six `aria-live`
+    regions (HUD, captions, monologue).
+- Proposed fix (not applied; `index.html` is shared and the canvas is Samia's): wrap the page in
+  `<main>`, and give the canvas container `role="img"` with an `aria-label` describing the scene.
+- Lesson: an AI tester's findings need checking; this one mixed a real gap with claims the page
+  disproves.
+- Screenshot: screenshots/2026-12-03-scoutqa-report.png
