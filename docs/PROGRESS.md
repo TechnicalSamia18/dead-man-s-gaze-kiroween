@@ -205,6 +205,10 @@ Samia's story for the night, built in the World lane only:
     plus `.hud-sr` and `.hud-spells`, hint list built in `initHud`, cleanup, `showHeard`
     now takes a `HeardTranscript`), `src/main.ts` (`onSpeechHeard(showHeard)` replaces
     `setTranscriptListener`). `updateHud` and `.hud-caption` / fizzle code unchanged
+  - ⚠ **Also flagged (missed at the time, found by the lane-reviewer agent):**
+    `src/input/devPage.ts`, a shared coordination file (the `sensors.html` page). It is an
+    import swap that follows the `onSpeechHeard` API change: `setTranscriptListener(showHeard)`
+    became `onSpeechHeard(showHeard)`, +3/−4 lines, no behaviour change on the page
   - Playwright-checked with synthetic results; **live caption check still needed on
     Samia's machine** (see `docs/HANDOVER.md`)
 - [✓] MediaPipe telemetry blocked: CSP `<meta>` (main thread) + `fetchGuard.ts` in the vision worker; README Privacy section
@@ -225,6 +229,22 @@ Samia's story for the night, built in the World lane only:
     `begin` takes the event, guide removed on start). The title's key line now reads
     "↑ ↓ walk · ← → step · A / D turn · Space blink · hold C Grave Sight · Enter double blink ·
     1–5 speak a spell · Shift shout" (was "A / D look", no movement keys)
+  - ⚠ **Also flagged (missed at the time, found by the lane-reviewer agent): four new files
+    in the World folder `src/ui/`, written by the Senses lane:** `howToPlay.ts` (the overlay),
+    `howToPlayContent.ts` (the guide's words, built from the code), `howToPlayNav.ts` (section
+    navigation) and `howToPlay.css`. They import only game constants and pure functions; no
+    existing World file changed apart from `titleScreen.ts`. Samia owns `src/ui/`, so she
+    should agree to keep them there (or say where they should live)
   - For Samia: the zone name ("The Old Rows") is visible top-left on the title screen; the
     `zone-arrive` animation's opacity seems to override `#hud.hud-hidden`. Not changed.
-- Total: 282 tests passing (`npm test`, both lanes), `npm run typecheck` clean
+- [✓] How-to-play guide updated for Samia's gems (Dec 2): the Goal says the altar is sealed
+  until you carry `GEMS_TO_OPEN_ALTAR` gemstones; a new "The guardians" section lists each
+  gem bearer (`GEM_BEARERS`) in its gem colour (`GEM_COLORS`), where it waits, whether it kills,
+  and how to win its stone (ignite, then rest; the Brute takes `BRUTE_WOUNDS`). Boss lines now
+  match the no-blink fight and the REST finish; Keys covers Shift = run. Tests check all of it
+  against the code.
+- [✓] How-to-play guide aligned with the current game (Dec 2): running and breath, guardians
+  vs wanderers (`ambush.ts`), Shift alone runs / Shift + 1–5 shouts, SILENCE quiets the hounds
+  and the Mourner, BEGONE can't move the Pocong, REVEAL shows the Shade; spec intro rewritten.
+  Key test covers Shift alone and Shift + digit
+- Total: 347 tests passing (`npm test`, both lanes), `npm run typecheck` clean

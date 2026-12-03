@@ -37,18 +37,30 @@ import {
   SILENCE_DURATION_MS,
   SPELL_RANGE,
 } from '../game/stateMachine';
-import { GAZE_RANGE } from '../game/ghoulAI';
+import { BRUTE_WOUNDS, GAZE_RANGE, SHADE_EXPOSED_MS, isKiller } from '../game/ghoulAI';
 import {
   BOSS_BEGONE_PUSH,
+  BOSS_BIND_MS,
+  BOSS_BLINKS_ALLOWED,
   BOSS_HOLD_MS,
   BOSS_IGNITE_PUSH,
-  BOSS_LUNGE,
   SUMMON_AT,
 } from '../game/bossFight';
-import { WALK_SPEED } from '../game/player';
-import { ALTAR_TRIGGER_RADIUS, ZONES } from '../game/world';
+import {
+  RUN_FACTOR,
+  STAMINA_DRAIN_PER_S,
+  STAMINA_MAX,
+  STAMINA_RECOVER_AT,
+  WALK_SPEED,
+} from '../game/player';
+import { AMBUSH_MAX_ALIVE, WANDERERS, WANDERER_LOSE_DISTANCE } from '../game/ambush';
+import { ALTAR_TRIGGER_RADIUS, GEMS_TO_OPEN_ALTAR, SPAWNS, ZONES, zoneAt } from '../game/world';
+import type { CreatureKind, ZoneId } from '../game/world';
+import { GEM_BEARERS, GEM_COLORS } from '../game/gems';
+import { WAIL_FUEL } from '../game/stateMachine';
 
-export type SectionId = 'goal' | 'eyes' | 'moving' | 'voice' | 'dead' | 'keys' | 'privacy';
+export type SectionId =
+  'goal' | 'eyes' | 'moving' | 'voice' | 'guardians' | 'dead' | 'keys' | 'privacy';
 
 /** One line of the guide: an optional lead word (a spell or a creature), keys, and text. */
 export interface GuideLine {
@@ -104,6 +116,22 @@ function joinAnd(items: readonly string[]): string {
 
 const word = (id: SpellId): string => SPELLS[id].label.toLowerCase();
 
+/** '1–5' for a run of keys, else the keys joined: '1, 3, 9'. */
+function digitRange(keys: readonly string[]): string {
+  const first = keys[0];
+  const last = keys[keys.length - 1];
+  if (first === undefined || last === undefined) return '';
+  const nums = keys.map(Number);
+  const consecutive = nums.every(
+    (n, i) => Number.isInteger(n) && (i === 0 || n === (nums[i - 1] ?? 0) + 1),
+  );
+  return consecutive && keys.length > 1 ? `${first}–${last}` : keys.join(', ');
+}
+
+function zoneName(id: ZoneId): string {
+  return ZONES.find((z) => z.id === id)?.name ?? id;
+}
+
 // ── Spells ───────────────────────────────────────────────────────────────
 
 /**
@@ -111,11 +139,36 @@ const word = (id: SpellId): string => SPELLS[id].label.toLowerCase();
  * strings predate the free-roam game (REST still "seals a ward"), so they are
  * only the fallback for a spell this guide doesn't know yet.
  */
+/** Display names of every creature kind. */
+export const CREATURE_NAMES: Readonly<Record<CreatureKind, string>> = {
+  WEEPING_STONE: 'Weeping Stone',
+  CRAWLER: 'Crawler',
+  WHISPER_HOUND: 'Whisper-Hound',
+  WAILING_GHOST: 'Wailing Ghost',
+  HOLLOW_DECOY: 'Hollow Decoy',
+  SHADE: 'Shade',
+  MOURNER: 'Mourner',
+  HOWLER: 'Howler',
+  POCONG: 'Pocong',
+  BRUTE: 'Brute',
+};
+
+/**
+ * The kinds SILENCE quiets, and the kinds BEGONE cannot move, as stateMachine.ts
+ * handles them. tests/howToPlayContent.test.ts casts both spells at every kind
+ * through the real state machine and fails if these lists drift.
+ */
+export const SILENCED_KINDS: readonly CreatureKind[] = ['WHISPER_HOUND', 'MOURNER'];
+export const UNMOVED_BY_BEGONE: readonly CreatureKind[] = ['POCONG'];
+
+const names = (kinds: readonly CreatureKind[]): string =>
+  joinAnd(kinds.map((k) => CREATURE_NAMES[k]));
+
 export const SPELL_GUIDE_TEXT: Partial<Record<SpellId, string>> = {
-  begone: `Hurls the nearest thing in your gaze (within ${metres(SPELL_RANGE)}) ${metres(BEGONE_PUSH)} back. The ghost returns to her grave; a decoy dissolves.`,
-  ignite: `The lantern flares: everything within ${metres(IGNITE_RADIUS)} is stunned for ${seconds(IGNITE_STUN_MS)}. Costs ${LANTERN_IGNITE_COST} fuel.`,
-  silence: `Fear −${FEAR_SILENCE_REDUCTION}, and the Whisper-Hounds are deaf for ${seconds(SILENCE_DURATION_MS)}.`,
-  reveal: `Outlines every true threat for ${seconds(SPELLS.reveal.durationMs)}. Decoys stay dark.`,
+  begone: `Hurls the nearest thing in your gaze (within ${metres(SPELL_RANGE)}) ${metres(BEGONE_PUSH)} back. The ghost returns to her grave; a decoy dissolves. It cannot move the ${names(UNMOVED_BY_BEGONE)}, bound in its shroud.`,
+  ignite: `The lantern flares: everything within ${metres(IGNITE_RADIUS)} is stunned for ${seconds(IGNITE_STUN_MS)}, and wails near you burn away. Costs ${LANTERN_IGNITE_COST} fuel.`,
+  silence: `Fear −${FEAR_SILENCE_REDUCTION}. Silenced for ${seconds(SILENCE_DURATION_MS)}: ${names(SILENCED_KINDS)}.`,
+  reveal: `Outlines every true threat for ${seconds(SPELLS.reveal.durationMs)} and shows the ${CREATURE_NAMES.SHADE} for ${seconds(SHADE_EXPOSED_MS)}. Decoys stay dark.`,
   rest: `Lays a stunned creature in your gaze to rest, for good. Stun it first with ${word('ignite')}.`,
 };
 
@@ -150,19 +203,23 @@ function goal(): Section {
       { text: 'Walk north through the graveyard to the altar, and live until dawn.' },
       { text: `The way: ${ZONES.map((z) => z.name).join(' → ')}.` },
       {
-        text: `Come within ${metres(ALTAR_TRIGGER_RADIUS)} of the altar and your body is no longer yours. It walks you to the stone.`,
+        text: `The altar is sealed. You need ${GEMS_TO_OPEN_ALTAR} gemstones to enter: ${GEM_BEARERS.length} guardians on the way each carry a different one. Lay each to rest and take its stone.`,
+      },
+      {
+        text: `With all ${GEMS_TO_OPEN_ALTAR}, come within ${metres(ALTAR_TRIGGER_RADIUS)} of the altar and your body is no longer yours. It walks you to the stone.`,
       },
       {
         text: 'Something giant climbs out of the earth. While you hold it in your gaze it cannot move, and the dawn meter fills.',
       },
       {
-        text: `Fill the meter (${seconds(BOSS_HOLD_MS)} of gaze in all) and dawn breaks. You win.`,
+        text: `Do not blink. ${BOSS_BLINKS_ALLOWED === 1 ? 'Your first blink breaks your ward and it is on you' : `It forgives ${BOSS_BLINKS_ALLOWED} blinks`}; the next takes you. Look away and it circles behind you. At ${joinAnd(SUMMON_AT.map(fraction))} of the meter it calls crawlers.`,
       },
       {
-        text: `Look away and it circles behind you. Blink and it lunges ${metres(BOSS_LUNGE)}. At ${joinAnd(SUMMON_AT.map(fraction))} of the meter it calls crawlers behind you.`,
+        text: `Fill the meter (${seconds(BOSS_HOLD_MS)} of gaze in all) and dawn binds it. Say ${word('rest')} within ${seconds(BOSS_BIND_MS)} to lay it in the earth, and you win. Wait, and it tears free.`,
       },
-      { text: 'You lose if anything that kills reaches you, or the thing at the altar does.' },
-      { text: 'On the end screen, double-blink or press Enter to keep the vigil again.' },
+      {
+        text: 'You lose if anything that kills reaches you, or the thing at the altar does. On the end screen, double-blink or press Enter to play again.',
+      },
     ],
   };
 }
@@ -207,8 +264,14 @@ function moving(): Section {
       },
       { keys: ['←', '→'], text: 'Step sideways.' },
       { keys: ['A', 'D'], text: 'Turn.' },
+      {
+        keys: ['Shift'],
+        text: `Run: hold Shift while walking forward (${RUN_FACTOR}× speed). Your breath lasts ${seconds((STAMINA_MAX / STAMINA_DRAIN_PER_S) * 1000)}; run it out and you are winded until it is back to ${Math.round((STAMINA_RECOVER_AT / STAMINA_MAX) * 100)}%. The hounds hear running feet.`,
+      },
       { text: 'Graves, trees and walls block you. You slide along them.' },
-      { text: 'Everything sleeps where it was buried until you come near.' },
+      {
+        text: `The ${GEM_BEARERS.length} guardians wait in their parts of the graveyard. Everything else appears as you walk: out of sight, never in ${zoneName('RING')} or near the altar, at most ${AMBUSH_MAX_ALIVE} at a time. Leave one ${metres(WANDERER_LOSE_DISTANCE)} behind and it loses you.`,
+      },
       { text: 'At the altar your feet are held: you can only turn and glance.' },
     ],
   };
@@ -224,7 +287,7 @@ function voice(spells: SpellRecord): Section {
         text: `Spells need ${seconds(SPELL_COOLDOWN_MS)} between them. If nothing happens, the reason appears in grey.`,
       },
       {
-        text: `Whisper them. A shout (or Shift) adds ${FEAR_SHOUT_SPIKE} fear and brings the Whisper-Hounds running. It does not make the spell stronger.`,
+        text: `Whisper them. A shout (or Shift + a spell key) adds ${FEAR_SHOUT_SPIKE} fear and brings the Whisper-Hounds running. It does not make the spell stronger.`,
       },
       {
         text: "What you say appears faintly at the bottom, tinted in the spell's colour when it is heard. The words you can speak are listed bottom-right. Spoken spells work in Chrome and Edge.",
@@ -233,42 +296,87 @@ function voice(spells: SpellRecord): Section {
   };
 }
 
+// ── The guardians and their gemstones ─────────────────────────────────────
+
+/** Display names of the gem-bearing guardians (from CREATURE_NAMES). */
+export const GUARDIAN_NAMES: Readonly<Partial<Record<CreatureKind, string>>> = CREATURE_NAMES;
+
+/** How each guardian hunts and how to deal with it, written from ghoulAI.ts. */
+const GUARDIAN_TEXT: Readonly<Partial<Record<CreatureKind, string>>> = {
+  SHADE: `Unseen: it drifts toward you whether you watch or not, until ${word('reveal')} shows it. Then your gaze holds it.`,
+  MOURNER: `Keeps her distance; while you look away she hurls her wail (fear, and lantern fuel). ${capital(word('silence'))} stops her voice.`,
+  HOWLER:
+    'Rushes you when you look away, lunges on every blink, and howls to wake everything near it.',
+  POCONG: `Hops once on every blink, and keeps hopping while you look away. ${capital(word('begone'))} cannot move it.`,
+  BRUTE: `Your gaze means nothing to it; it never stops walking. It takes ${BRUTE_WOUNDS} × ${word('rest')}.`,
+};
+
+function guardianZone(kind: CreatureKind): string {
+  const spawn = SPAWNS.find((s) => s.kind === kind);
+  const id = spawn === undefined ? null : zoneAt(spawn.at);
+  return ZONES.find((z) => z.id === id)?.name ?? 'On the way';
+}
+
+/** One line per gem-bearing guardian, in the order you meet them, in its gem's colour. */
+export function guardianLines(): readonly GuideLine[] {
+  return GEM_BEARERS.map((kind) => {
+    const color = GEM_COLORS[kind];
+    const name = GUARDIAN_NAMES[kind] ?? capital(kind.toLowerCase());
+    const kills = isKiller(kind) ? 'Kills.' : 'Cannot kill.';
+    return {
+      lead: color === undefined ? { text: name } : { text: name, color },
+      text: `${guardianZone(kind)}. ${kills} ${GUARDIAN_TEXT[kind] ?? 'Carries a gemstone.'}`,
+    };
+  });
+}
+
+function guardians(): Section {
+  return {
+    id: 'guardians',
+    title: 'The guardians',
+    lines: [
+      {
+        text: `${GEM_BEARERS.length} guardians wait on the way, each carrying a different gemstone. Stun one with ${word('ignite')}, then ${word('rest')} it: its stone falls where it lay. Walk over it to take it. You need ${GEMS_TO_OPEN_ALTAR}.`,
+      },
+      ...guardianLines(),
+    ],
+  };
+}
+
+/** How each wanderer hunts and how to deal with it, written from ghoulAI.ts. */
+const WANDERER_TEXT: Readonly<Partial<Record<CreatureKind, string>>> = {
+  WEEPING_STONE: `Steps closer every time you blink, ${metres(GHOUL_BLINK_STEP_BASE)} to ${metres(GHOUL_BLINK_STEP_MAX)}, further the more afraid you are. Holds still while you watch it.`,
+  CRAWLER:
+    'Rushes you, faster than you walk, whenever you are not looking at it. Keep it in your gaze.',
+  WHISPER_HOUND: `Blind; hunts by sound. Every spell draws it, a shout brings it running. Prowls when your eyes are shut or fear passes ${FEAR_WHISPER_HOUND_THRESHOLD}. ${capital(word('silence'))} stops it.`,
+  WAILING_GHOST: `Each blink she is closer, right in front of you. Her touch: +${GHOST_TOUCH_FEAR} fear. ${capital(word('begone'))} sends her home.`,
+  HOLLOW_DECOY: `Looks like a ${CREATURE_NAMES.WEEPING_STONE}, but its eyes flicker. Grave Sight hides it; ${word('reveal')} leaves it dark. Up close it shrieks: +${DECOY_SHRIEK_FEAR} fear.`,
+};
+
+/** One line per kind that appears on the way (ambush.ts WANDERERS). */
+export function wandererLines(): readonly GuideLine[] {
+  return WANDERERS.map((kind) => ({
+    lead: { text: CREATURE_NAMES[kind] },
+    text: `${isKiller(kind) ? 'Kills.' : 'Cannot kill.'} ${WANDERER_TEXT[kind] ?? 'Appears on the way.'}`,
+  }));
+}
+
 function dead(): Section {
   return {
     id: 'dead',
     title: 'The dead',
     lines: [
       {
-        lead: { text: 'Weeping Stone' },
-        text: `Kills. Steps closer every time you blink, ${metres(GHOUL_BLINK_STEP_BASE)} to ${metres(GHOUL_BLINK_STEP_MAX)}, further the more afraid you are. Holds still while you watch it.`,
+        text: `These appear as you walk, out of nowhere, already awake. They carry no gemstone: ${word('rest')} lays them down for good, and that is all.`,
       },
-      {
-        lead: { text: 'Crawler' },
-        text: 'Kills. Rushes you, faster than you walk, whenever you are not looking at it. Keep it in your gaze.',
-      },
-      {
-        lead: { text: 'Whisper-Hound' },
-        text: `Kills. Blind; hunts by sound. Every spell draws it, a shout brings it running. Prowls when your eyes are shut or fear passes ${FEAR_WHISPER_HOUND_THRESHOLD}. ${capital(word('silence'))} stops it.`,
-      },
-      {
-        lead: { text: 'Wailing Ghost' },
-        text: `Cannot kill. Each blink she is closer, right in front of you. Her touch: +${GHOST_TOUCH_FEAR} fear. ${capital(word('begone'))} sends her home.`,
-      },
-      {
-        lead: { text: 'Hollow Decoy' },
-        text: `Cannot kill. Looks like a Weeping Stone, but its eyes flicker. Grave Sight hides it; ${word('reveal')} leaves it dark. Up close it shrieks: +${DECOY_SHRIEK_FEAR} fear.`,
-      },
+      ...wandererLines(),
       {
         lead: { text: 'The thing beneath the altar' },
         text: `Hold it in your gaze. ${capital(word('ignite'))} stuns it and drives it back ${metres(BOSS_IGNITE_PUSH)}; ${word('begone')} shoves it ${metres(BOSS_BEGONE_PUSH)}.`,
       },
       {
-        lead: { text: 'Fear' },
-        text: `${FEAR_MIN}–${FEAR_MAX}. Blinking, shouting and things close by raise it; it drains while you stay calm. The more afraid you are, the further stones step.`,
-      },
-      {
-        lead: { text: 'Lantern' },
-        text: `${LANTERN_FUEL_MAX} fuel, refilling ${LANTERN_FUEL_REGEN_PER_SECOND} a second. Only ${word('ignite')} burns it (${LANTERN_IGNITE_COST}).`,
+        lead: { text: 'Fear and the lantern' },
+        text: `Fear (${FEAR_MIN}–${FEAR_MAX}) rises when you blink, shout or something is near, and drains while you stay calm; the more afraid you are, the further stones step. The screen's edges redden as danger closes in. The lantern holds ${LANTERN_FUEL_MAX} fuel and refills ${LANTERN_FUEL_REGEN_PER_SECOND} a second: ${word('ignite')} burns ${LANTERN_IGNITE_COST}, a ${CREATURE_NAMES.MOURNER}'s wail takes ${WAIL_FUEL}.`,
       },
     ],
   };
@@ -296,9 +404,10 @@ export function guideKeys(spells: SpellRecord = SPELLS): readonly GuideKey[] {
   return [
     { code: 'Space', label: 'Space', action: 'Blink' },
     { code: 'KeyC', label: 'C', action: 'Grave Sight (hold)' },
-    { code: 'Enter', label: 'Enter', action: 'Double blink' },
+    { code: 'Enter', label: 'Enter', action: 'Start; double blink' },
     ...spellKeys,
-    { code: 'ShiftLeft', label: 'Shift', action: 'Shout a spell' },
+    { code: 'ShiftLeft', label: 'Shift', action: 'Run; with a spell key, shout' },
+    { code: 'ShiftRight', label: 'Shift', action: 'Run; with a spell key, shout' },
     { code: 'ArrowUp', label: '↑', action: 'Walk forward' },
     { code: 'ArrowDown', label: '↓', action: 'Walk back' },
     { code: 'ArrowLeft', label: '←', action: 'Step left' },
@@ -331,10 +440,14 @@ function keys(spells: SpellRecord): Section {
       {
         lead: { text: 'Double blink' },
         keys: [label('Enter')],
-        text: 'Play again from the end screen.',
+        text: 'Start from the title; play again from the end screen.',
       },
       { lead: { text: 'Spells' }, keys: digits, text: `Whisper ${words}.` },
-      { lead: { text: 'Shout' }, keys: [label('ShiftLeft')], text: 'Hold it with a spell key.' },
+      {
+        lead: { text: 'Run / shout' },
+        keys: [label('ShiftLeft')],
+        text: `Shift alone: run, while walking forward. Shift + ${digitRange(digits)}: shout that spell.`,
+      },
       {
         lead: { text: 'Walk' },
         keys: ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].map(label),
@@ -360,5 +473,5 @@ function capital(text: string): string {
 
 /** The whole guide, in reading order. */
 export function buildGuide(spells: SpellRecord = SPELLS): readonly Section[] {
-  return [goal(), eyes(), moving(), voice(spells), dead(), keys(spells), privacy()];
+  return [goal(), eyes(), moving(), voice(spells), guardians(), dead(), keys(spells), privacy()];
 }

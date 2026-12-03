@@ -273,3 +273,75 @@ steering, MCP, property-based testing, powers.
   no events; Esc/H/Close close it; the next key or click begins the game.
 - Screenshots: screenshots/2026-12-02-title-howtoplay-hint.png, -howtoplay-1-goal.png to
   -howtoplay-7-privacy.png, -howtoplay-from-title.png
+## 2026-12-02 (gem stones in the guide)
+- Samia asked for the rule "you need 5 gem stones for the altar, one from each of 5
+  creatures". Checked the code first: it exists (`gems.ts`, `GEMS_TO_OPEN_ALTAR` in `world.ts`,
+  the seal in `blockedBySeal`, gems dropped by REST on a guardian and taken by walking over
+  them). The guide takes the count, the bearers, their colours and the Brute's two RESTs from
+  the code, with tests.
+- Her update also changed the boss (no blinking, REST to finish), added running on Shift, new
+  guardians and ambushes. The guide's tests still passed, because they checked numbers and
+  structure, not those rules. The key test had a real gap: it watched walk/step/turn only and
+  never tried ShiftRight, so Shift = run slipped through. It now compares every field of the
+  movement intent and tries ShiftRight and NumpadEnter.
+- A new test found that the Brute's spawn point lies outside every zone; the guide says "On
+  the way" for it.
+- 337 tests (Samia's 332 + 5 new).
+## 2026-12-02 (guide aligned with the current game)
+- Fixed in one pass: Shift alone runs and Shift + 1–5 shouts (Voice and Keys; Samia's title
+  line already said so, so `titleScreen.ts` was not edited); running and breath from
+  `player.ts`; "sleeps where it was buried" replaced with guardians in their zones and wanderers
+  that appear as you walk (`ambush.ts`); BEGONE can't move the Pocong; SILENCE also quiets the
+  Mourner; REVEAL shows the Shade; the spec's requirements introduction rewritten.
+- Tests tied to behaviour, not text: SILENCE and BEGONE are cast at every creature kind
+  through the real state machine, and the guide's lists must match what happens; every
+  creature kind must appear once; the key test drives Shift alone (run) and Shift + digit
+  (shout) through the real listeners. 347 tests.
+- Cross-check against Samia's docs found they predate her gems update (any key at the title,
+  the boss lunging on blinks, running "planned", the "stronger" shout); listed in HANDOVER.
+## 2026-12-02 (custom agent: lane-reviewer)
+- Surface: Kiro IDE. Created and run in the IDE; not tried in Kiro CLI.
+- How it was created: I asked Kiro to write it. Kiro handed the job to its built-in
+  custom-agent-creator sub-agent, which wrote `.kiro/agents/lane-reviewer.md` (YAML frontmatter
+  plus a system prompt). It reads `.kiro/steering/boundaries.md` at the start of every run,
+  sorts each changed file into a lane, calls out any shared-contract change with the exact hunk,
+  checks the non-negotiable rules, and reports PASS / PASS WITH NOTES / FAIL with `file:line`
+  findings and a "Not checked" section. Its tools are `read` and `shell`; there is no write tool.
+- Shell caveat: the IDE agent format only takes tool tags, so the shell can't be limited to
+  read-only git commands in config. The limit is in the prompt only. A strict version would need
+  the Kiro CLI JSON agent format (`allowedTools`), not written yet. It also has no `resources`
+  field, so the agent reads boundaries.md itself instead of having it attached.
+- Review of 3638ac8 (how-to-play guide): PASS WITH NOTES, 24 files.
+  - Flagged edit to Samia's `src/ui/titleScreen.ts`: correctly found and treated as flagged,
+    because PROGRESS.md and HANDOVER.md in the same commit name it. It noted that the commit
+    message itself doesn't mention it.
+  - Surprising, and fair: it pointed out that the four new `src/ui/howToPlay*` files are also
+    Senses-authored code in World's folder, which no flag names file by file. I had only
+    flagged the edit to the existing file.
+  - No `any`, `@ts-ignore`, Three.js or mic/camera use; no shared-contract change.
+- Review of 8fadb25 (whisper captions): PASS WITH NOTES, 24 files.
+  - `hud.ts`, `hud.css` and `main.ts`: flagged, check with Samia.
+  - A real miss on my side: `src/input/devPage.ts`, a shared coordination file, changed (+3/−4)
+    and no flag names it. PROGRESS.md only says "sensors.html moved". I checked: it isn't named.
+  - Surprising: `hud.ts` imports pure Senses functions (`reduceWhisper`, `reduceAnnouncement`,
+    `spellHintWords`) beyond the three voice exports the agent's rules list as allowed. It judged
+    this not a violation (no mic access) but asked for Samia to accept the dependency. That rule
+    list came from my prompt for the agent, not from boundaries.md, so it is stricter than the
+    project rule.
+  - It also traced a behaviour change: `main.ts` no longer filters `alreadyCast` results, because
+    the pure reducer does it.
+- Limits shown in both reports: it can't run typecheck or tests (by design), so it repeated the
+  test counts from the docs instead of checking them. Both file counts (24) were right when I
+  checked them with git.
+- How it differs from a plain chat prompt:
+  - The rules, the lane map, the commands allowed and the report format are fixed in a file in
+    the repo, so every review is done the same way and Samia gets the same agent.
+  - It runs in a clean context, without this session's history, so it doesn't know my intent;
+    it judged the flags only from what is in the commit. That is why it caught `devPage.ts`.
+  - It has no write tools, so it can't "fix" things while reviewing.
+## 2026-12-02 (acting on the lane-reviewer findings)
+- PR #4 was merged by Samia (16:15, 6 commits, up to 3638ac8). Added the two flags the agent
+  found to docs/PROGRESS.md and to the PR #4 description: `src/input/devPage.ts` (import swap
+  after the `onSpeechHeard` change) and the four new `src/ui/howToPlay*` files. The 4 commits
+  pushed after the merge (gems in the guide, guide alignment, lane-reviewer, this log) need a
+  new PR.

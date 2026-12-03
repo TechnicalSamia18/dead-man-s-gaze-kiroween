@@ -4,70 +4,95 @@
 
 An in-game guide, opened from the title screen, so a new player understands Dead Man's Gaze without reading anything outside the game. Every rule in it comes from the current code. Samia's rewritten docs (README, `project_brief.md`, `complete_gameplay_loop_mechanics.md`, `actions_event_mappings.md`, the PRD) were read too. Where they disagree with the code, the code wins, and the disagreement is listed below.
 
-### The game as implemented (read from the code before this spec was written)
+> **The guide follows the code, not the docs.** Every rule below was read from the source. The tests tie the guide's numbers, creature lists, spell effects and keys to the code: they import the constants and drive the real state machine and key listeners. When a design doc and the code disagree, the guide says what the code does, and the mismatch is listed here for the team.
+>
+> **Revised 2 Dec 2026** after Samia's update `49c3c39` (five gem guardians, wanderer ambushes, sealed altar, no-blink boss, running). The guide now has 8 sections, with "The guardians" added.
 
-**Flow** (`src/game/stateMachine.ts`, `src/ui/titleScreen.ts`, `src/main.ts`)
-- TITLE: the title sits over the closed gate. **Any key or click** begins. It unlocks audio, starts the camera and mic (`startSenses()`), and opens the gate. After the gate slams, CALIBRATION runs ("keep your eyes open… now blink slowly, three times"). With no camera, the screen says "Your senses fail you. You must rely on instinct." and play continues on the keyboard.
-- PLAY: free roam. You start in The Old Rows and walk one winding way north through six zones (`world.ts`): The Old Rows, The Broken Chapel, The Devil's Roulette, The Dead Wood, The Crypt Yards, The Altar.
-- TRAPPED: coming within `ALTAR_TRIGGER_RADIUS` (10 m) of the altar takes your body. It walks you to the stone over `TRAP_MS` (6.5 s), and everything else in the graveyard disappears.
-- BOSS: a giant stalker rises (`BOSS_RISE_MS`, 4.5 s). Blinks are forgiven and spells do nothing while it rises. Then:
-  - while it is in your gaze with eyes open, it is frozen and the **dawn meter** fills. You need `BOSS_HOLD_MS` (15 s) of gaze in total;
-  - when you look away or close your eyes, it circles toward your back and closes in at 1.15 m/s;
-  - every blink, it lunges 2.4 m;
-  - at ⅓ and ⅔ of the meter it shrieks and two crawlers rise behind you;
-  - IGNITE stuns it and pushes it back 4 m, and BEGONE pushes it back 2.5 m if it is in your gaze;
-  - your feet are held: you can only turn (A/D) and glance with your head.
-- WIN: the meter fills and dawn breaks. DEFEAT: a killer reaches you (`CATCH_RADIUS`, 1.3 m), or the boss does (2.4 m).
-- On an end screen, a double blink or Enter restarts at your post once `RESTART_DELAY_MS` (2.5 s) has passed.
+### The game as implemented (read from the code)
 
-**Eyes** (`blinkReducer.ts`, `stateMachine.ts`, `ghoulAI.ts`, `constants.ts`)
-- **Gaze** = body heading + head turn. A creature is "held" when it is within ±40° (`GAZE_CONE_HALF_ANGLE_RAD`) of your gaze, within 30 m (`GAZE_RANGE`), and your eyes are open.
-- **Blink** (eyes closed 60–2000 ms): every awake creature makes its blink move, and fear rises 2, or 4 for blinks less than 400 ms apart. In the boss fight it lunges.
-- **Long close / Grave Sight** (eyes closed 2 s or more, `LONG_CLOSE_THRESHOLD_MS`): the world turns indigo and desaturated, true threats are outlined in crimson, and decoys vanish. You are blind, so nothing is held. Stones and decoys creep faster (0.7 m/s), crawlers rush, hounds prowl, and fear stops draining.
-- **Double blink** (two blinks within 500 ms): restarts from an end screen. In play it counts as a blink.
-- **Head turn**: glance up to ±65° (`HEAD_YAW_MAX_RAD`) on top of your body heading. The keyboard has no glance. A/D turn the body.
+**Flow** (`stateMachine.ts`, `bossFight.ts`, `titleScreen.ts`, `main.ts`)
+- **TITLE:** the title sits over the closed gate. **Enter** or a click begins: it unlocks audio, starts the camera and mic, and opens the gate. **H** or the "how to play" button opens this guide instead. Calibration follows ("keep your eyes open… now blink slowly, three times"). With no camera, play continues on the keyboard.
+- **PLAY:** free roam north through six zones (`ZONES`): The Old Rows, The Broken Chapel, The Devil's Roulette, The Dead Wood, The Crypt Yards, The Altar.
+- **The altar is sealed** (`blockedBySeal`) until you carry `GEMS_TO_OPEN_ALTAR` (5) gemstones. Walking into the seal triggers an inner-voice line saying how many you have.
+- **TRAPPED:** once the altar is open, coming within `ALTAR_TRIGGER_RADIUS` (10 m) takes your body. It walks you to the stone (`TRAP_MS`, 6.5 s).
+- **BOSS:** a giant stalker rises (`BOSS_RISE_MS`, 4.5 s; blinks forgiven, spells do nothing). Then:
+  - your feet are held, and you can only turn and glance;
+  - while it is held in your gaze it is frozen and the dawn meter fills (`BOSS_HOLD_MS`, 15 s in total);
+  - look away or close your eyes and it circles behind you and closes in;
+  - **do not blink:** the first blink breaks your ward and it is suddenly close (`BOSS_BLINKS_ALLOWED` = 1), and the next blink kills you;
+  - at ⅓ and ⅔ of the meter (`SUMMON_AT`) it calls two crawlers behind you;
+  - IGNITE stuns it and pushes it back 4 m; BEGONE pushes it back 2.5 m if it is in your gaze;
+  - **BOUND:** a full meter binds it at dawn. Say REST within `BOSS_BIND_MS` (7 s) to win. Wait too long and it tears free, and the meter falls back.
+- **DEFEAT:** a killer reaches you (`CATCH_RADIUS`), or the boss does. On an end screen, a double blink or Enter restarts once `RESTART_DELAY_MS` has passed.
 
-**Movement** (`src/ui/movementKeys.ts`, `src/game/player.ts`): ↑/↓ walk forward/back (2.4 m/s, 60% speed backwards), ←/→ step sideways (75% speed), A/D turn (1.9 rad/s). You slide along graves, trees and walls.
+**Gemstones and the guardians** (`gems.ts`, `world.ts` `SPAWNS`, `ghoulAI.ts`)
 
-**Voice** (`spells.ts`, `stateMachine.ts`, `voiceController.ts`, HUD)
-- Spells have a 1.5 s cooldown (`SPELL_COOLDOWN_MS`). A spell that does nothing shows a grey reason on the HUD: cooldown, no fuel, or nothing to target.
-  - **begone**: the nearest creature in your gaze (within 15 m) is hurled back 8 m and dazed for 1.5 s. The Wailing Ghost is sent back to her grave and a Hollow Decoy dissolves.
-  - **ignite**: costs 30 lantern fuel and stuns everything within 12 m for 3 s.
-  - **silence**: fear −25, and Whisper-Hounds are deaf for 8 s.
-  - **reveal**: outlines every true threat for 3 s (decoys stay unlit).
-  - **rest**: lays a **stunned** creature in your gaze to rest for good.
-- **Whisper vs shout**: casting loudly (mic RMS above `SHOUT_RMS_THRESHOLD`, or Shift on the keyboard) adds +15 fear. Whisper-Hounds hear every spell: a whisper draws them 1.5 m and a shout 5 m, and a shout wakes hounds from twice as far away. Starting to shout at any moment does the same. **A shout does not make a spell stronger.**
-- **HUD**: heard words appear as a faint lowercase whisper near the bottom centre, tinted in the spell's colour when one is recognised. The spell name and outcome appear in the larger caption. The faint list of spell words sits bottom-right.
+| Guardian | Waits in | Gem colour | Kills | Notes |
+|---|---|---|---|---|
+| Shade | The Broken Chapel | `#4f9fd6` | yes | Unseen; drifts toward you whether watched or not, until REVEAL shows it (`SHADE_EXPOSED_MS`, 6 s) |
+| Mourner | The Devil's Roulette | `#a9d6f5` | no | Keeps her distance; hurls wails while you look away (fear `WAIL_FEAR`, fuel `WAIL_FUEL`); SILENCE stops her voice |
+| Howler | The Dead Wood | `#5fdc8c` | yes | Rushes you when unwatched, lunges on blinks, howls to wake things near |
+| Pocong | The Crypt Yards | `#e8e6f2` | yes | Hops on blinks and while you look away; BEGONE cannot move it (fizzle `UNMOVED`) |
+| Brute | between the Crypt Yards and the altar (outside every zone, so the guide says "On the way") | `#e0234e` | yes | Ignores your gaze; takes `BRUTE_WOUNDS` (2) RESTs |
 
-**Creatures** (`ghoulAI.ts`, `stateMachine.ts`). All of them sleep where they were buried until you come near.
-- **Weeping Stone** (kills): it steps toward you on every blink, 1.2 m when calm and up to 2.5 m when terrified, even while you watch it. It is frozen while held and creeps when you look away.
-- **Crawler** (kills): it rushes you at 2.6 m/s, faster than you walk, whenever it is not held, and lunges 3 m on a blink.
-- **Whisper-Hound** (kills): blind to your gaze, it hunts by sound. It prowls when your eyes are shut or your fear is above 75. SILENCE stops it.
-- **Wailing Ghost** (cannot kill): on each blink she reappears 3.2 m closer, right in front of you. Her touch adds +35 fear and sends her back to her grave for 9 s.
-- **Hollow Decoy** (cannot kill): it looks and moves like a Weeping Stone, with flickering eyes. Grave Sight hides it and REVEAL leaves it unlit. When it reaches you it shrieks (+25 fear) and dissolves.
-- **Fear** (0–100) drains slowly. It makes stones step further, and above 75 it sets hounds prowling. Being within 5 m of a killer adds 8 fear per second.
+- To win a gem: stun the guardian (IGNITE), then REST it while it is in your gaze. Its gem drops where it fell, and walking within `GEM_PICKUP_RADIUS` takes it.
 
-**Lantern**: 100 fuel, regenerating 4 per second. Only IGNITE uses it.
+**Wanderers** (`ambush.ts`): only the guardians are placed in the graveyard. Weeping Stones, Crawlers, Whisper-Hounds, the Wailing Ghost and Hollow Decoys (`WANDERERS`) appear as you walk:
+- out of sight and already awake;
+- never in The Old Rows or near the altar;
+- at most `AMBUSH_MAX_ALIVE` (2) at a time, and never the same kind twice in a row;
+- one you leave `WANDERER_LOSE_DISTANCE` (45 m) behind loses you;
+- they carry no gemstone.
 
-**Keyboard fallback** (`keyboardFallback.ts`, `movementKeys.ts`)
-- Space blinks. Holding C for 2 s starts Grave Sight, and releasing it ends Grave Sight. Enter double-blinks.
-- 1–5 cast `Object.keys(SPELLS)[n − 1]`. Shift + 1–5 shouts.
-- ↑ ↓ ← → move and A/D turn.
-- No key emits a head turn. H and Esc are unbound today.
+Their behaviour is unchanged from before:
+- Weeping Stones step closer on every blink, 1.2–2.5 m with fear;
+- Crawlers rush you when unwatched;
+- Whisper-Hounds hunt by sound and prowl above fear 75;
+- the ghost reappears closer on blinks (+35 fear, can't kill);
+- a decoy shrieks on contact (+25 fear, can't kill).
 
-**Privacy**: the README's Privacy section, verbatim.
+**Eyes:**
+- **Gaze:** heading plus head turn, ±40°, 30 m, eyes open.
+- **Blink:** creatures make their blink moves, and fear rises.
+- **Grave Sight (2 s):** true threats glow crimson and decoys vanish, but you are blind.
+- **Double blink (500 ms):** restarts from an end screen, and counts as a blink in play.
+- **Head turn:** up to ±65°. Positive `HEAD_YAW` means you turned your head to your right.
+
+**Movement** (`movementKeys.ts`, `player.ts`):
+- ↑/↓ walk (2.4 m/s), ←/→ step sideways, A/D turn.
+- **Shift alone runs** while you walk forward (`RUN_FACTOR`, ×1.75). Breath lasts `STAMINA_MAX / STAMINA_DRAIN_PER_S` (about 4.5 s). Run it out and you are winded until it refills to `STAMINA_RECOVER_AT`. Running feet reach the hounds every `RUN_NOISE_MS`.
+
+**Voice:**
+- **BEGONE** pushes back 8 m; the ghost goes home, a decoy dissolves, and the Pocong can't be moved.
+- **IGNITE** stuns everything within 12 m for 3 s, burns away nearby wails, and costs 30 fuel.
+- **SILENCE:** fear −25, and the Whisper-Hounds and the Mourner fall silent for 8 s.
+- **REVEAL** outlines true threats for 3 s and shows the Shade for 6 s.
+- **REST** lays a stunned creature in your gaze to rest. At the altar it finishes the bound boss.
+- **Cooldown:** 1.5 s, with grey fizzle reasons (cooldown, no fuel, no target, unmoved).
+- **Shouting:** **Shift + 1–5 shouts** that spell, as does a loud voice. It adds +15 fear and draws the hounds, and it does not strengthen the spell.
+
+**Fear and the lantern:**
+- Fear (0–100) makes stones step further, and above 75 hounds prowl.
+- The screen's edges redden as danger closes in (`dangerLevel`).
+- The lantern holds 100 fuel and refills 4 a second. IGNITE burns 30, and a Mourner's wail takes 20.
+
+**Keyboard** (`keyboardFallback.ts`, `movementKeys.ts`):
+- Space blinks, hold C for Grave Sight, Enter double-blinks (and starts at the title).
+- 1–5 cast `Object.keys(SPELLS)[n − 1]`, and Shift + 1–5 shouts.
+- Shift alone runs; ↑ ↓ ← → move and A/D turn.
+- H and Esc are free for the guide.
+
+**Privacy:** the README's Privacy section, verbatim.
 
 ### Where the docs and the code disagree (the code wins)
 
 | Doc says | Code does | Guide says |
 |---|---|---|
-| README and actions doc: "Shout a spell (stronger, but everything hears)" | A loud cast adds +15 fear and makes hounds lunge 5 m. The spell's effect is unchanged. | Shouting only adds fear and draws hounds. |
-| `spells.ts` REST effect: "Seals an active cursed ward…" | `castRest` removes a stunned creature in your gaze. There are no wards. | Text taken from the code |
-| `spells.ts` IGNITE effect: "Flares the lantern for 4s, stunning shadow-stalkers" | It stuns every creature within 12 m for 3 s (`IGNITE_STUN_MS`) and costs 30 fuel. | Text taken from the code |
-| `spells.ts` BEGONE effect: "Banishes the nearest ghoul" | It pushes the target back 8 m and dazes it. The ghost goes home and a decoy dissolves. | Text taken from the code |
-| actions doc, Double blink: "Restart from an end screen" | It also counts as a blink in play. | Both |
-
-The spell-effect strings in `src/config/spells.ts`, a shared contract, should be updated by both teammates. Until then the guide does not use them for the five known spells.
+| README and actions doc: "Shout a spell (stronger, but everything hears)" | A shout adds +15 fear and makes hounds lunge 5 m. The spell's effect is unchanged. | Shouting only adds fear and draws hounds |
+| `spells.ts` REST effect: "Seals an active cursed ward…" | `castRest` removes a stunned creature (a guardian drops its gem), and finishes the bound boss | Text from the code |
+| `spells.ts` IGNITE effect: "Flares the lantern for 4s, stunning shadow-stalkers" | It stuns everything within 12 m for 3 s, burns nearby wails, and costs 30 fuel | Text from the code |
+| `spells.ts` BEGONE effect: "Banishes the nearest ghoul" | It pushes the target back 8 m and dazes it; the ghost goes home, a decoy dissolves, and it can't move the Pocong | Text from the code |
+| actions doc, Double blink: "Restart from an end screen" | It also counts as a blink in play | Both |
 
 ### Lanes
 
