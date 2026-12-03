@@ -388,3 +388,47 @@ steering, MCP, property-based testing, powers.
   panel, Installed list), screenshots/2026-12-03-scoutqa-report.png (the report). Windows
   screenshot tools failed on this laptop, so Kiro captured the screen with a PowerShell
   command and cropped it.
+## 2026-12-03 (same agent in the CLI: lane-reviewer-cli)
+- Surface: Kiro CLI 3.8.1 on Windows 11 (`irm 'https://cli.kiro.dev/install.ps1' | iex`, then
+  `kiro-cli login`, Google sign-in). The installer said it installed to `C:\Program Files\Kiro-Cli\`;
+  it actually went to `%LOCALAPPDATA%\Kiro-Cli\` (on the user PATH).
+- Kiro checked the CLI docs first (custom-agent reference, permissions, headless), then wrote
+  `.kiro/agents/lane-reviewer-cli.json` with the same prompt (`.kiro/prompts/lane-reviewer.md`),
+  boundaries.md attached as a `resources` entry, write and web tools excluded, and
+  `permissions.rules` that allow only read-only git commands and deny redirects, `--output` and
+  write commands. The IDE agent `.kiro/agents/lane-reviewer.md` is unchanged.
+- **The shell caveat is closed in the CLI.** Tested in the real CLI with a throwaway copy of the agent
+  (same permissions, neutral prompt) in an empty scratch repo:
+  - ran: `git log --format="%h %an <%ae>" -3`, `git status`, and (in the real agent)
+    `git show 3638ac8 -- .kiro/steering/boundaries.md`;
+  - refused by deny rules: `git diff > x.txt`, `git diff >x.txt`, `git diff>x.txt`,
+    `git diff >> x.txt`, `git diff --output=x.txt`;
+  - refused as not allowed (non-interactive runs turn "ask" into deny): `git branch new-thing`,
+    `git diff | tee x.txt`.
+  - No file was written and no branch was made.
+  - Two rule fixes came from Abdullah's review: `*tee*` would also have blocked any path with
+    "steering", and `*>*` would have blocked `<%ae>` in a log format. A local simulation then found
+    that `git diff>x.txt` slipped past the narrower rules, so a last rule denies `*>*` except
+    for `--format=`/`--pretty=`.
+- Surprises:
+  - The CLI does not load the IDE `.md` agent: `agent list` shows only `lane-reviewer-cli`, and
+    `agent validate` on the `.md` says "Json supplied … is invalid". The docs say CLI v3 reads
+    Markdown agents. So it is one agent in two config files, not one file.
+  - In the real review the allow-list refused two of the agent's own commands
+    (`git show … | Select-String …`): pipes are split and `Select-String` isn't allowed. The IDE
+    agent used the same kind of filtering freely.
+  - The real agent's prompt refused the write tests before the config could check them, which is
+    why the config was tested with a neutral copy.
+  - Windows PowerShell 5.1 split a quoted prompt into several arguments; piping the prompt on stdin works.
+- Same commit (3638ac8), IDE report vs CLI report (`docs/reviews/2026-12-02-ide-3638ac8.md`,
+  `docs/reviews/2026-12-03-cli-3638ac8.md`):
+  - Verdict: IDE PASS WITH NOTES, CLI FAIL. They found the same thing (the four new `src/ui/howToPlay*`
+    files are not flagged in that commit). The IDE called it "cross-lane but flagged" because
+    PROGRESS.md mentions `howToPlayContent.ts`; the CLI applied the rule strictly. The CLI is right
+    for that commit; the flag was added later (10f413d).
+  - The CLI read the working-tree PROGRESS.md, saw that later flag, and said so as not part of the commit.
+  - New in the CLI: the guide's capture-phase key listeners swallow every key for up to 1 s after it
+    closes (`RELEASE_AFTER_MS`), worth checking against Samia's movement keys. The IDE missed it.
+  - Both got the file count right (24). Both got the `titleScreen.ts` line count wrong: IDE +21/−7,
+    CLI +17/−4, git says +19/−2.
+  - Neither ran typecheck or tests (by design).
