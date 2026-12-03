@@ -383,4 +383,8 @@ steering, MCP, property-based testing, powers.
   `<main>`, and give the canvas container `role="img"` with an `aria-label` describing the scene.
 - Lesson: an AI tester's findings need checking; this one mixed a real gap with claims the page
   disproves.
-- Screenshot: screenshots/2026-12-03-scoutqa-report.png
+- Screenshots: screenshots/2026-12-03-power-scoutqa-details.png (the Power's page in Kiro,
+  installed: Uninstall / Try power), screenshots/2026-12-03-power-scoutqa-installed.png (Powers
+  panel, Installed list), screenshots/2026-12-03-scoutqa-report.png (the report). Windows
+  screenshot tools failed on this laptop, so Kiro captured the screen with a PowerShell
+  command and cropped it.
