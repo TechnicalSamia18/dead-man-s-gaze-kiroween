@@ -346,14 +346,17 @@ steering, MCP, property-based testing, powers.
   pushed after the merge (gems in the guide, guide alignment, lane-reviewer, this log) need a
   new PR.
 ## 2026-12-03 (live site check; Powers panel)
-- The game is live on Vercel at https://dead-mans-gaze.vercel.app/ (deployed by Abdullah outside Kiro).
+- The game is live on Vercel at https://dead-mans-gaze.vercel.app/ (deployed from main by Samia, outside Kiro).
 - Checked it with the Playwright MCP server: everything loads from the site's own origin,
   the CSP meta is present, the vision worker starts (CPU delegate) and detects a face, the fetch
   guard logs one blocked request to odml.pa.googleapis.com, and the network log shows none reached
   Google. H opens the guide (8 sections), and Enter starts the game. The only errors were a missing
   favicon (404) and MediaPipe's own XNNPACK info line, which it logs as an error.
-- Surprise: the live build includes "The guardians" section, which exists only on
-  a/vision-input (PR #5, unmerged), so Vercel seems to deploy from that branch rather than main.
+- Correction (same day): I first logged that Vercel was serving an unmerged branch, because the
+  live guide had "The guardians". Wrong: PR #5 had been merged into main at 04:53 UTC, 18 minutes
+  before the 05:11 check, and Samia's Vercel project deploys from main. I hadn't fetched before
+  drawing the conclusion. Lesson: `git fetch` and check the PR state before reasoning about what a
+  deploy contains.
 - Powers: opened the Powers panel in Kiro IDE (screenshot from Abdullah). Nothing installed yet.
   Kiro can't install a Power from chat in the IDE (installation is panel-only per kiro.dev/docs/powers),
   so installation is a manual step. Netlify was dropped because the site is already on Vercel;
