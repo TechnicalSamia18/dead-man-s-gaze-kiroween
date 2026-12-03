@@ -358,4 +358,4 @@ steering, MCP, property-based testing, powers.
   Kiro can't install a Power from chat in the IDE (installation is panel-only per kiro.dev/docs/powers),
   so installation is a manual step. Netlify was dropped because the site is already on Vercel;
   BrowserStack (real-browser testing of the live URL) is the candidate.
-- Screenshots: screenshots/2026-12-03-vercel-title.png, -vercel-guide.png (filenames dated 2026-12-02 in the folder).
+- Screenshots: screenshots/2026-12-02-vercel-title.png, screenshots/2026-12-02-vercel-guide.png
