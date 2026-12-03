@@ -339,3 +339,9 @@ steering, MCP, property-based testing, powers.
   - It runs in a clean context, without this session's history, so it doesn't know my intent;
     it judged the flags only from what is in the commit. That is why it caught `devPage.ts`.
   - It has no write tools, so it can't "fix" things while reviewing.
+## 2026-12-02 (acting on the lane-reviewer findings)
+- PR #4 was merged by Samia (16:15, 6 commits, up to 3638ac8). Added the two flags the agent
+  found to docs/PROGRESS.md and to the PR #4 description: `src/input/devPage.ts` (import swap
+  after the `onSpeechHeard` change) and the four new `src/ui/howToPlay*` files. The 4 commits
+  pushed after the merge (gems in the guide, guide alignment, lane-reviewer, this log) need a
+  new PR.
