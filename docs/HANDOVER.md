@@ -123,6 +123,10 @@ from `a/vision-input` (gh here is signed in as `mabdullah-nex`, so it was not cr
 items: a full live playthrough with webcam and mic, the audio engine (waiting for Samia's
 confirmation), and blink-recorder replay tests (low priority). Next features are specced and built in Kiro.
 
+## Live site
+- <https://dead-mans-gaze.vercel.app/> (Vercel, deployed from `main` by Samia). Checked with Playwright on 3 Dec: page and assets load from the site's own origin only, the CSP is in place, the vision worker starts and detects a face, the fetch guard blocks the MediaPipe telemetry, the how-to-play guide opens on H with 8 sections, no CSP violations. Only error: a missing `favicon.ico` (404).
+- Vercel deploys from `main` (set up by Samia). PR #4 and PR #5 are both merged, so the live site has everything up to the guide alignment and the lane-reviewer agent.
+
 ## How to run
 ```
 npm install

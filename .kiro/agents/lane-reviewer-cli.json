@@ -1,0 +1,75 @@
+{
+  "name": "lane-reviewer-cli",
+  "description": "Kiro CLI version of lane-reviewer. Read-only reviewer for Dead Man's Gaze: give it a commit, branch, commit range or diff. It checks lane violations, shared-contract edits and breaks of .kiro/steering/boundaries.md, then writes a report. Shell limited to read-only git commands by permissions.rules.",
+  "prompt": "file://../prompts/lane-reviewer.md",
+  "tools": ["read", "shell"],
+  "excludedTools": ["write", "web"],
+  "resources": ["file://.kiro/steering/boundaries.md"],
+  "includeMcpJson": false,
+  "includePowers": false,
+  "permissions": {
+    "rules": [
+      { "capability": "fs_read", "effect": "allow" },
+      { "capability": "fs_write", "effect": "deny" },
+      {
+        "capability": "shell",
+        "effect": "allow",
+        "match": [
+          "git diff*",
+          "git show*",
+          "git log*",
+          "git merge-base*",
+          "git rev-parse*",
+          "git status*",
+          "git cat-file*",
+          "git ls-tree*",
+          "git branch -r*",
+          "git branch -a*",
+          "git branch --list*"
+        ]
+      },
+      {
+        "capability": "shell",
+        "effect": "deny",
+        "match": [
+          "*--output*",
+          "* >*",
+          "*>>*",
+          ">*",
+          "*Set-Content*",
+          "*Out-File*",
+          "*Add-Content*",
+          "git add*",
+          "git commit*",
+          "git push*",
+          "git pull*",
+          "git fetch*",
+          "git merge *",
+          "git rebase*",
+          "git checkout*",
+          "git switch*",
+          "git reset*",
+          "git restore*",
+          "git stash*",
+          "git clean*",
+          "git cherry-pick*",
+          "git revert*",
+          "git tag*",
+          "git config*",
+          "npm *",
+          "npx *",
+          "node *",
+          "rm *",
+          "del *",
+          "Remove-Item*"
+        ]
+      },
+      {
+        "capability": "shell",
+        "effect": "deny",
+        "match": ["*>*"],
+        "exclude": ["*--format=*", "*--pretty=*"]
+      }
+    ]
+  }
+}
