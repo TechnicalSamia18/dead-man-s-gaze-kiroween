@@ -136,6 +136,17 @@ Samia's story for the night, built in the World lane only:
 - Voice not recognising on Samia's PC (works on Abdullah's laptop): left to Abdullah.
 - Tests: 354 passing, typecheck clean. Checked headlessly: two eyes, blink, W walks, I and H open and close, no page errors.
 
+## ✅ Stage 3e — Mouse look, a sealed boss fight, sunrise and ending (Dec 3)
+
+- **Mouse look** (`movementKeys.ts`, `MoveIntent.look`): click to capture (pointer lock), Esc releases; works walking and at the altar; released on pause and at the end.
+- **Shut in at the altar**: on TRAPPED the iron gate slams (sound + subtitle "The gate slammed shut behind me…") and the red wall rises again around the clearing (`altarTrap.ts`).
+- **Nothing else at the boss**: `SUMMON_AT = []` — no crawlers; guide text follows.
+- **Boss hold 12 s** (`BOSS_HOLD_MS` 15000 → 12000).
+- **Boss eyes** (`src/ui/bossEyes.ts` + `.css`): two huge burning slit eyes across the top of the screen during the fight; they open as it rises, grow and tremble as it closes, flare on a lunge, pupils widen while you look away.
+- **Sunrise** (`sky.ts`): a sun rises ahead of you beyond the altar as dawn breaks.
+- **Ending story** (`menus.ts`, `hud.css`): the win screen waits for the sunrise, then five lines of story fade in; restart is offered after 19 s (`WIN_RESTART_DELAY_MS`).
+- Tests: 356 passing, typecheck clean. Checked headlessly: eyes, red wall, sunrise, story, win.
+
 ## 🔜 Next Up
 
 - [ ] Playtest the walk end to end and tune: wake radii, crawler speed, boss hold time, route density / frame rate

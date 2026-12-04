@@ -27,6 +27,8 @@ interface Sky {
   halo: THREE.Sprite;
   clouds: Cloud[];
   stars: THREE.Points;
+  sun: THREE.Sprite;
+  sunGlow: THREE.Sprite;
 }
 
 let _sky: Sky | null = null;
@@ -121,14 +123,80 @@ export function initSky(scene: THREE.Scene): void {
     clouds.push({ sprite, speed: 0.6 + Math.random() * 0.9, baseX });
   }
 
+  // The sun: hidden below the horizon all night; it rises when you win.
+  const sunGlow = new THREE.Sprite(
+    new THREE.SpriteMaterial({
+      map: paint(256, 256, (ctx, w) => {
+        const g = ctx.createRadialGradient(w / 2, w / 2, 0, w / 2, w / 2, w / 2);
+        g.addColorStop(0, 'rgba(255,214,150,0.9)');
+        g.addColorStop(0.2, 'rgba(255,170,100,0.45)');
+        g.addColorStop(0.55, 'rgba(255,130,80,0.12)');
+        g.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, w, w);
+      }),
+      blending: THREE.AdditiveBlending,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+      fog: false,
+    }),
+  );
+  sunGlow.scale.setScalar(SUN_SIZE * 7);
+  sunGlow.renderOrder = -9;
+  sunGlow.visible = false;
+  group.add(sunGlow);
+  const sun = new THREE.Sprite(
+    new THREE.SpriteMaterial({
+      map: paint(256, 256, (ctx, w) => {
+        const g = ctx.createRadialGradient(w / 2, w / 2, 0, w / 2, w / 2, w / 2);
+        g.addColorStop(0, 'rgba(255,252,235,1)');
+        g.addColorStop(0.7, 'rgba(255,230,170,1)');
+        g.addColorStop(1, 'rgba(255,200,120,0)');
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, w, w);
+      }),
+      color: new THREE.Color(0xfff0d0).multiplyScalar(1.6), // bright enough to bloom
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+      fog: false,
+    }),
+  );
+  sun.scale.setScalar(SUN_SIZE);
+  sun.renderOrder = -8;
+  sun.visible = false;
+  group.add(sun);
+
   scene.add(group);
-  _sky = { group, dome, domeMat, moon, halo, clouds, stars };
+  _sky = { group, dome, domeMat, moon, halo, clouds, stars, sun, sunGlow };
+}
+
+/** The sun comes up ahead of you, beyond the altar (you face north at the fight). */
+const SUN_DIR_XZ = new THREE.Vector2(0.18, -1).normalize();
+const SUN_SIZE = 11;
+
+function placeSun(s: Sky, dawn: number): void {
+  const show = dawn > 0;
+  s.sun.visible = show;
+  s.sunGlow.visible = show;
+  if (!show) return;
+  // From below the horizon up to a low morning sun, eased so it lifts slowly.
+  const k = 1 - (1 - dawn) ** 2;
+  const elevation = THREE.MathUtils.lerp(-0.12, 0.2, k);
+  const r = SKY_RADIUS * 0.88;
+  const flat = Math.cos(elevation) * r;
+  s.sun.position.set(SUN_DIR_XZ.x * flat, Math.sin(elevation) * r, SUN_DIR_XZ.y * flat);
+  s.sunGlow.position.copy(s.sun.position);
+  (s.sun.material as THREE.SpriteMaterial).opacity = Math.min(1, dawn * 2);
+  (s.sunGlow.material as THREE.SpriteMaterial).opacity = Math.min(1, dawn * 1.6);
 }
 
 /** `dawn` 0–1: the night lifts after the Warden falls. */
 export function updateSky(graveSight: boolean, t: number, eye: THREE.Vector3, dawn = 0): void {
   if (_sky === null) return;
   _sky.group.position.copy(eye);
+  placeSun(_sky, dawn);
   // Clouds crawl left to right and wrap around; at dawn they catch the light.
   for (const c of _sky.clouds) {
     const x = ((c.baseX + t * c.speed + 80) % 160) - 80;

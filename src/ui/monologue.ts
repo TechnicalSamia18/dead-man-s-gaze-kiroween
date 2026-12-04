@@ -238,6 +238,7 @@ function listen(v: Voice, prev: GameState, s: GameState, now: number): void {
 
   // The altar takes you
   if (s.phase === 'TRAPPED' && prev.phase !== 'TRAPPED') {
+    say(v, 'trap-gate', 'The gate slammed shut behind me. Nothing gets in… and I can’t get out.', true);
     say(v, 'trap-1', "What— I can't stop. My legs are moving on their own!", true);
     say(v, 'trap-2', "I'm trapped… I can't control my body. It's walking me to the stone.");
   }

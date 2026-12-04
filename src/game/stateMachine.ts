@@ -94,6 +94,8 @@ export type FizzleReason = 'COOLDOWN' | 'NO_FUEL' | 'NO_TARGET' | 'UNMOVED';
 export const SILENCE_DURATION_MS = 8000;
 /** After the end screen appears, how long before a double-blink can restart. */
 export const RESTART_DELAY_MS = 2500;
+/** After a win: the sunrise and the ending story play out before you can start again. */
+export const WIN_RESTART_DELAY_MS = 19000;
 /** Spells reach this far. */
 export const SPELL_RANGE = 15;
 export const IGNITE_RADIUS = 12;
@@ -548,7 +550,8 @@ export function resumeAfterPause(state: GameState, ms: number): GameState {
  * stay dead. Fear, lantern and breath are restored; nothing else is awake.
  */
 function restartVigil(state: GameState, timestamp: number): GameState {
-  if (timestamp - state.endedAt < RESTART_DELAY_MS) return state;
+  const wait = state.phase === 'WIN' ? WIN_RESTART_DELAY_MS : RESTART_DELAY_MS;
+  if (timestamp - state.endedAt < wait) return state;
   const fresh: GameState = { ...initialState(), phase: 'PLAY', ghouls: spawnGraveyard() };
   if (state.phase === 'WIN' || state.checkpoint === null) return fresh;
   return {

@@ -23,9 +23,12 @@ import {
   playWailHit,
   playHowl,
   playAmbush,
+  playGateSlam,
 } from './sfx';
 
 export function updateStateSounds(prev: GameState, next: GameState): void {
+  // Trapped: the iron gate behind you slams shut.
+  if (prev.phase !== 'TRAPPED' && next.phase === 'TRAPPED') playGateSlam();
   if (prev.phase !== 'BOSS' && next.phase === 'BOSS') playWardenRise(BOSS_RISE_MS / 1000);
   if (next.bossSurgeAt !== prev.bossSurgeAt && next.bossSurgeAt > 0) playWardenSurge();
   if (prev.phase !== 'WIN' && next.phase === 'WIN') playDawn();

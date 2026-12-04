@@ -212,7 +212,7 @@ function goal(): Section {
         text: 'Something giant climbs out of the earth. While you hold it in your gaze it cannot move, and the dawn meter fills.',
       },
       {
-        text: `Do not blink. ${BOSS_BLINKS_ALLOWED === 1 ? 'Your first blink breaks your ward and it is on you' : `It forgives ${BOSS_BLINKS_ALLOWED} blinks`}; the next takes you. Look away and it circles behind you. At ${joinAnd(SUMMON_AT.map(fraction))} of the meter it calls crawlers.`,
+        text: `Do not blink. ${BOSS_BLINKS_ALLOWED === 1 ? 'Your first blink breaks your ward and it is on you' : `It forgives ${BOSS_BLINKS_ALLOWED} blinks`}; the next takes you. Look away and it circles behind you. ${SUMMON_AT.length > 0 ? `At ${joinAnd(SUMMON_AT.map(fraction))} of the meter it calls crawlers.` : 'The gate shuts behind you: nothing else can reach you here.'}`,
       },
       {
         text: `Fill the meter (${seconds(BOSS_HOLD_MS)} of gaze in all) and dawn binds it. Say ${word('rest')} within ${seconds(BOSS_BIND_MS)} to lay it in the earth, and you win. Wait, and it tears free.`,

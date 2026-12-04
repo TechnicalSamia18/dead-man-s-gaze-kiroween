@@ -27,7 +27,7 @@ import type { GameState } from './stateMachine';
 
 export const TRAP_MS = 6500; // the body walks itself to the altar
 export const BOSS_RISE_MS = 4500; // it climbs out of the ground
-export const BOSS_HOLD_MS = 15000; // total gaze needed to win
+export const BOSS_HOLD_MS = 12000; // total gaze needed to win
 export const BOSS_START_DISTANCE = 11;
 export const BOSS_CATCH_DISTANCE = 2.4;
 export const BOSS_CLOSE_SPEED = 1.15; // m/s while unwatched
@@ -36,8 +36,11 @@ export const BOSS_LUNGE = 2.4; // metres per blink
 export const BOSS_IGNITE_PUSH = 4;
 export const BOSS_BEGONE_PUSH = 2.5;
 export const BOSS_STUN_MS = 3000;
-/** Meter fractions at which it shrieks and summons crawlers. */
-export const SUMMON_AT: readonly number[] = [1 / 3, 2 / 3];
+/**
+ * Meter fractions at which it shrieks and summons crawlers. None: the gate is
+ * shut behind you and nothing else may reach you while you face it.
+ */
+export const SUMMON_AT: readonly number[] = [];
 /** Blinks it forgives: the first breaks your ward; the next one is your last. */
 export const BOSS_BLINKS_ALLOWED = 1;
 /** When your ward breaks it is suddenly this close (or closer, if it already was). */

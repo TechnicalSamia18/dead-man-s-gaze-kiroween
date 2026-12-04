@@ -429,12 +429,37 @@
   animation: title-pulse 2.4s ease-in-out infinite;
 }
 
-/* Dawn: warm, soft — the scene behind brightens */
+/* Dawn: warm, soft — the scene behind brightens. The words wait for the sunrise. */
 .end-screen.win {
   color: #fff1dc;
-  text-shadow: 0 0 22px rgba(255, 190, 130, 0.6);
-  background: radial-gradient(ellipse at 50% 35%, rgba(255, 200, 150, 0.12), transparent 70%);
+  text-shadow: 0 0 22px rgba(255, 190, 130, 0.6), 0 0 6px rgba(40, 20, 10, 0.9);
+  background: radial-gradient(ellipse at 50% 55%, rgba(20, 10, 8, 0.55), transparent 75%);
 }
+.end-screen.win.show {
+  animation-delay: 4.5s;
+}
+.end-story {
+  display: none;
+  max-width: 680px;
+  margin-top: 10px;
+  font-size: clamp(14px, 1.8vw, 17px);
+  line-height: 1.6;
+}
+.end-screen.win .end-story {
+  display: block;
+}
+.end-story p {
+  margin: 0 0 10px;
+  opacity: 0;
+}
+.end-screen.win.show .end-story p {
+  animation: end-in 2.4s ease forwards;
+}
+.end-screen.win.show .end-story p:nth-child(1) { animation-delay: 7.5s; }
+.end-screen.win.show .end-story p:nth-child(2) { animation-delay: 10s; }
+.end-screen.win.show .end-story p:nth-child(3) { animation-delay: 12.5s; }
+.end-screen.win.show .end-story p:nth-child(4) { animation-delay: 15s; }
+.end-screen.win.show .end-story p:nth-child(5) { animation-delay: 17.5s; }
 
 /* Defeat: the dark closes in, then the eyes open */
 .end-screen.defeat {

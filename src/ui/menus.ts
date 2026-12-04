@@ -11,7 +11,7 @@
  */
 
 import type { GameState } from '../game/stateMachine';
-import { RESTART_DELAY_MS } from '../game/stateMachine';
+import { RESTART_DELAY_MS, WIN_RESTART_DELAY_MS } from '../game/stateMachine';
 import { ZONES } from '../game/world';
 
 interface EndScreen {
@@ -25,6 +25,20 @@ interface EndScreen {
 
 let _end: EndScreen | null = null;
 
+/**
+ * The ending, told once you win. The screen waits a few seconds first so the
+ * sunrise can be seen; then these lines fade in one by one (hud.css).
+ */
+const ENDING_STORY: readonly string[] = [
+  'The first light touches the altar. The thing beneath it burns away into embers, and the ground closes over the place where it slept.',
+  'The five stones go dark in my hands. Whatever they were holding is free now.',
+  'Behind me, the gate of Hollow Creek creaks open on its own.',
+  'By the broken chapel an old gravekeeper lifts his lantern to me. Then he is gone. Elias Vance can rest at last: his vigil is over.',
+  "I walk out into the morning. I don't look back. And I don't blink until I'm through the gate.",
+];
+/** The ending story starts after the sunrise (hud.css delays) and runs this long. */
+const WIN_PROMPT_MS = WIN_RESTART_DELAY_MS;
+
 export function initMenus(parent: HTMLElement): () => void {
   const root = document.createElement('div');
   root.className = 'end-screen';
@@ -33,6 +47,7 @@ export function initMenus(parent: HTMLElement): () => void {
     <div class="end-eyes" aria-hidden="true"><span></span><span></span></div>
     <h2 class="end-title"></h2>
     <p class="end-line"></p>
+    <div class="end-story">${ENDING_STORY.map((l) => `<p>${l}</p>`).join('')}</div>
     <p class="end-prompt">Double-blink — or press Enter — to keep the vigil again</p>
   `;
   parent.appendChild(root);
@@ -78,7 +93,9 @@ export function updateMenus(state: GameState): void {
     e.root.classList.add('show');
   }
 
-  if (phase !== '' && !e.promptShown && Date.now() - state.endedAt >= RESTART_DELAY_MS) {
+  // After a win, the way back in is offered only once the story has been told.
+  const promptAfter = phase === 'WIN' ? WIN_PROMPT_MS : RESTART_DELAY_MS;
+  if (phase !== '' && !e.promptShown && Date.now() - state.endedAt >= promptAfter) {
     e.promptShown = true;
     e.root.classList.add('prompt');
   }

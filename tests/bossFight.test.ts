@@ -172,14 +172,14 @@ describe('the boss', () => {
     expect(s.bossBlinkCount).toBe(0);
   });
 
-  it('it calls crawlers out of the ground at each third of the dawn meter', () => {
+  it('nothing else comes for you while you face it: no crawlers, no wanderers', () => {
     let s = fight();
-    for (let t = 0; t < BOSS_HOLD_MS * 0.7; t += 100) {
+    for (let t = 0; t < BOSS_HOLD_MS * 0.9; t += 100) {
       advance(100);
       s = tickState(s, 0.1, now, NO_INTENT);
-      s = { ...s, ghouls: [] }; // keep crawlers from interfering with the count
     }
-    expect(s.bossSummons).toBe(2);
+    expect(s.ghouls).toEqual([]);
+    expect(s.bossSummons).toBe(0);
   });
 
   /** Hold its gaze until the dawn meter is full. */

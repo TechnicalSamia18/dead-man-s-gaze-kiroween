@@ -14,6 +14,7 @@ import {
   canPause,
   resumeAfterPause,
   RESTART_DELAY_MS,
+  WIN_RESTART_DELAY_MS,
   WAIL_FEAR,
   WAIL_FUEL,
   HOWL_FEAR,
@@ -521,7 +522,10 @@ describe('checkpoints', () => {
 
   it('after a win you start the night over', () => {
     const won: GameState = { ...playing([], { checkpoint: at(0, -190), gems: ['SHADE'] }), phase: 'WIN', endedAt: now };
-    const s = respawn(won);
+    // The sunrise and the ending story play out first: no restart yet.
+    expect(respawn(won).phase).toBe('WIN');
+    advance(WIN_RESTART_DELAY_MS);
+    const s = applyEvent(won, { type: 'DOUBLE_BLINK', timestamp: now });
     expect(s.player).toEqual(START);
     expect(s.gems).toEqual([]);
   });

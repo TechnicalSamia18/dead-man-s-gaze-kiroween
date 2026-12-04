@@ -22,6 +22,7 @@ import { posterState, posterCamera, showPosterTitle } from './dev/poster';
 import { updateLineup, lineupState } from './dev/lineup';
 import { initTitleScreen } from './ui/titleScreen';
 import { initPauseScreens } from './ui/pauseScreens';
+import { initBossEyes, updateBossEyes } from './ui/bossEyes';
 import { isIntroDone, skipIntro } from './render/intro';
 import { runCalibration } from './ui/calibrationScreen';
 import { unlockAudio } from './audio/sfx';
@@ -48,6 +49,7 @@ function main(): void {
   // End screens sit outside #hud: the HUD hides itself when the night ends.
   const cleanupMenus = initMenus(document.body);
   const cleanupMonologue = initMonologue(document.body);
+  const cleanupBossEyes = initBossEyes(document.body);
 
   // ── Senses: webcam (blinks, head turn) and mic (spells, volume) ──
   // The keyboard fallback is always on, so the game plays with or without them.
@@ -158,6 +160,7 @@ function main(): void {
     updateHud(state);
     updateMenus(state);
     updateMonologue(state);
+    updateBossEyes(state);
     updateStateSounds(heard, state);
     heard = state;
 
@@ -208,6 +211,7 @@ function main(): void {
       cleanupHud();
       cleanupMenus();
       cleanupMonologue();
+      cleanupBossEyes();
       cleanupTitle();
       pause.destroy();
       cleanupKeys();

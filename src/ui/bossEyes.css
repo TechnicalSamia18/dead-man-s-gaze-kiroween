@@ -1,0 +1,72 @@
+/* The boss's eyes, right against the screen (src/ui/bossEyes.ts). */
+.boss-eyes {
+  --open: 0;
+  --near: 0;
+  --lunge: 0;
+  --pupil: 0.3;
+  --shake: 0px;
+  position: fixed;
+  inset: 0;
+  z-index: 3; /* above the scene, below the HUD text */
+  pointer-events: none;
+  display: flex;
+  justify-content: center;
+  gap: calc(9vw + var(--near) * 3vw);
+  padding-top: calc(5vh - var(--near) * 2vh);
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 1.5s ease;
+  /* Darkness pressing in from the edges while it stares */
+  background: radial-gradient(
+    ellipse at 50% 18%,
+    transparent 30%,
+    rgba(10, 0, 0, calc(0.25 + var(--near) * 0.35)) 70%,
+    rgba(0, 0, 0, calc(0.5 + var(--near) * 0.3)) 100%
+  );
+  transform: translate(var(--shake), calc(var(--shake) * 0.6));
+}
+.boss-eyes.show {
+  visibility: visible;
+  opacity: calc(0.55 + var(--near) * 0.35 + var(--lunge) * 0.1);
+}
+.boss-eye {
+  position: relative;
+  width: calc(17vw + var(--near) * 7vw + var(--lunge) * 4vw);
+  height: calc((7vw + var(--near) * 3vw) * var(--open));
+  /* A slanted, almond slit that burns from the centre out */
+  clip-path: polygon(0% 55%, 18% 20%, 50% 0%, 85% 22%, 100% 48%, 82% 80%, 50% 100%, 16% 82%);
+  background: radial-gradient(
+    ellipse at 50% 50%,
+    #fff2c8 0%,
+    #ffb347 12%,
+    #ff3b1f 34%,
+    #9b0a0a 62%,
+    #2a0000 100%
+  );
+  filter: drop-shadow(0 0 28px rgba(255, 40, 20, 0.85)) drop-shadow(0 0 80px rgba(255, 0, 0, 0.5))
+    brightness(calc(1 + var(--lunge) * 0.8));
+  mix-blend-mode: screen;
+}
+.boss-eye.left {
+  transform: rotate(9deg);
+}
+.boss-eye.right {
+  transform: rotate(-9deg) scaleX(-1);
+}
+/* A thin black slit pupil that widens while you look away */
+.boss-pupil {
+  position: absolute;
+  top: 6%;
+  bottom: 6%;
+  left: 50%;
+  width: calc(var(--pupil) * 22%);
+  transform: translateX(-50%);
+  border-radius: 50%;
+  background: radial-gradient(ellipse at 50% 50%, #000 55%, rgba(40, 0, 0, 0.6) 100%);
+  transition: width 0.6s ease;
+}
+@media (prefers-reduced-motion: reduce) {
+  .boss-eyes {
+    transform: none;
+  }
+}

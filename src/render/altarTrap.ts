@@ -27,6 +27,8 @@ const SEAL_COLOR = 0x9b1020;
 const SEAL_OPACITY = 0.2;
 /** When the seal breaks, its light bleeds away over this long. */
 const SEAL_FADE_MS = 2600;
+/** How strongly the wall shows again once it has shut you in (1 = as when sealed). */
+const TRAPPED_SEAL = 0.7;
 /** The gate stands in the seal, facing the way you come (south, +Z). */
 const GATE_DOORS = 'Gate_low_2';
 
@@ -123,7 +125,10 @@ function updateSeal(state: GameState, t: number): void {
   if (_seal === null) return;
   const inside = state.phase === 'TRAPPED' || state.phase === 'BOSS' || state.phase === 'WIN';
   let strength = 1;
-  if (inside) strength = 0;
+  if (state.phase === 'TRAPPED' || state.phase === 'BOSS') {
+    // Shut in: the wall of light rises again around you, fainter, until dawn.
+    strength = TRAPPED_SEAL * Math.min(1, (Date.now() - state.trappedAt) / 1200);
+  } else if (inside) strength = 0;
   else if (isAltarOpen(state)) {
     const since = state.altarOpenedAt > 0 ? Date.now() - state.altarOpenedAt : SEAL_FADE_MS;
     strength = Math.max(0, 1 - since / SEAL_FADE_MS);
